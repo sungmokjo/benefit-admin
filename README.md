@@ -19,6 +19,7 @@ npm run build                # 빌드 뒤 dist에 예시 모드 표식이 없는
 | 이름 | 설명 |
 |---|---|
 | `DEV_API_TARGET` | 개발 서버가 `/api`를 전달할 백엔드 주소(`/api/v1` 제외). localhost가 아니면 `https://`. 기본값 없음. 브라우저에 공개되지 않습니다 |
+| `VITE_BASE_URL` | 백엔드를 직접 부를 때의 주소(`/api/v1` 제외). 비우면 같은 오리진의 `/api`. 아래 '배포 조건' 참고 |
 | `VITE_ADMIN_MOCK` | `true`면 예시 모드(개발 서버에서만) |
 | `VITE_KAKAO_CLIENT_ID`, `VITE_NAVER_CLIENT_ID` | 소셜 로그인 클라이언트 ID(공개 값). 비우면 해당 버튼이 '설정되지 않았어요'로 안내. client secret은 백엔드에만 둡니다 |
 | `VITE_OAUTH_REDIRECT_URI` | 콜백 주소 덮어쓰기(같은 오리진의 `/oauth/callback`만). 보통 비웁니다 |
@@ -66,7 +67,11 @@ npm run build                # 빌드 뒤 dist에 예시 모드 표식이 없는
 
 ## 배포 조건
 
-- **API와 같은 오리진**에 배포해야 합니다. 서버에 CORS 설정은 있지만 쿠키를 허용하지 않고, 요청은 상대 경로 `/api/v1`입니다. 리버스 프록시가 `/api`는 백엔드로, 나머지는 `dist`로 보내야 합니다.
+- 기본은 **API와 같은 오리진** 배포입니다. 리버스 프록시가 `/api`는 백엔드로, 나머지는 `dist`로 보냅니다.
+- `VITE_BASE_URL`로 백엔드를 직접 부르려면 서버가 먼저 바뀌어야 합니다. 지금 서버는 다른 오리진의 쿠키를 허용하지 않아 로그인이 되지 않습니다.
+  - `CORS_ALLOWED_ORIGINS`에 운영자 사이트를 넣고 `Access-Control-Allow-Credentials: true`를 보내야 합니다.
+  - Refresh 쿠키가 `SameSite=Strict`라, 운영자 사이트와 백엔드의 도메인이 다르면(하위 도메인 아님) 쿠키 설정도 바꿔야 합니다.
+  - 사용자 사이트도 같은 백엔드 주소를 직접 부르면 `refresh_token` 쿠키가 하나로 겹쳐 서로의 로그인을 덮어씁니다.
 - **사용자 사이트와 다른 호스트 이름**을 써야 합니다. 두 사이트의 `refresh_token` 쿠키 이름·경로가 같아, 같은 호스트면 서로 덮어쓰고 재발급이 겹치면 서버가 모든 로그인을 끊을 수 있습니다.
 - `/oauth/callback`을 포함한 모든 화면 주소를 `index.html`로 돌려주는 SPA fallback이 필요합니다.
 - 카카오·네이버 개발자 콘솔에 `<운영자 사이트>/oauth/callback`을 redirect URI로 등록합니다(개발은 `http://localhost:5300/oauth/callback`). 백엔드가 redirect URI를 검사한다면 거기에도 추가합니다.
