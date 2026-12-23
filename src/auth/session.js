@@ -2,6 +2,7 @@ import { client, setClientListeners } from '../api/client.js'
 import { AUTH_PATHS } from '../api/authPaths.js'
 import { ApiError } from '../api/errors.js'
 import { clearDrafts } from '../lib/draftStore.js'
+import { clearActivity, isIdle, markActive } from './idle.js'
 import { isCallbackPath } from './oauthFlow.js'
 import { isAdminRole, readTokenClaims } from './roles.js'
 
@@ -37,8 +38,12 @@ async function loadName(subject) {
   }
 }
 
+// 유휴 로그아웃 중에 새로 받은 토큰으로 화면을 다시 열지 않습니다.
+let isEndingIdle = false
+
 setClientListeners({
   token(token) {
+    if (isEndingIdle) return
     const { subject, role } = readTokenClaims(token)
     const name = state.user?.subject === subject ? state.user.name : ''
     setState({ status: 'authed', user: { subject, role, name }, reason: null })
@@ -57,6 +62,8 @@ setClientListeners({
 
 // 새로고침 직후 Refresh 쿠키로 로그인을 이어 갑니다.
 export async function restoreSession() {
+  // 창을 닫았다가 30분 뒤에 다시 연 경우도 로그인을 잇지 않습니다.
+  if (isIdle()) return idleLogout()
   // 만료 상태에서는 화면을 내리지 않고 조용히 확인합니다.
   if (state.status !== 'expired') setState({ status: 'restoring' })
   try {
@@ -103,6 +110,7 @@ export function completeSocialLogin({ provider, authorizationCode, redirectUri, 
     if (!isAdminRole(data.role) || !isAdminRole(claims.role)) {
       return { outcome: 'notAdmin', isLoggedOut: await rejectLogin(token) }
     }
+    markActive()
     client.setToken(token)
     channel?.postMessage({ type: 'signed-in', subject: claims.subject })
     return { outcome: 'admin' }
@@ -164,13 +172,39 @@ export async function logout() {
     reason = await sendLogout(error.token).then(() => 'logout', () => 'logoutFailed')
   }
   clearDrafts()
+  clearActivity()
   endSession(reason)
   channel?.postMessage({ type: 'signed-out' })
 }
 
+// 30분 동안 조작이 없을 때의 로그아웃입니다. 화면부터 닫고, 작성 중인 글은 남깁니다.
+export async function idleLogout() {
+  if (isEndingIdle) return
+  isEndingIdle = true
+  setState({ status: 'restoring', user: null, reason: null })
+  let reason = 'idle'
+  try {
+    await endServerSession()
+  } catch (error) {
+    if (error.code === 'SESSION_CHANGED') {
+      // 그 사이 다른 탭이 로그인했거나 로그아웃했습니다.
+      isEndingIdle = false
+      if (!isIdle()) return restoreSession()
+    } else if (error.code === 'NOT_ADMIN') {
+      reason = await sendLogout(error.token).then(() => 'idle', () => 'idleFailed')
+    } else reason = 'idleFailed'
+  }
+  isEndingIdle = false
+  // 서버 로그아웃에 실패하면 기록을 남겨, 다음에 열 때 다시 로그아웃합니다.
+  if (reason === 'idle') clearActivity()
+  endSession(reason)
+  channel?.postMessage({ type: 'idle-out', reason })
+}
+
 // 다른 탭에서 로그아웃하거나 다른 계정으로 로그인하면 이 탭의 토큰도 버립니다.
 channel?.addEventListener('message', event => {
-  const { type, subject } = event.data ?? {}
+  const { type, subject, reason } = event.data ?? {}
+  if (type === 'idle-out') endSession(reason)
   if (type === 'signed-out') {
     clearDrafts()
     endSession('logout')
