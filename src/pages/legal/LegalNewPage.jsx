@@ -33,10 +33,12 @@ export default function LegalNewPage() {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => send(() => legalApi.create(form)))
+    // 버전은 주소로 다시 찾는 값이라 앞뒤 공백 없이 보냅니다.
+    const version = form.version.trim()
+    const result = await submit(() => send(() => legalApi.create({ ...form, version })))
     setConfirming(false)
     if (result.ok) {
-      navigate(`/legal-documents/${form.type}?version=${encodeURIComponent(form.version.trim())}`, { state: { isCreated: true } })
+      navigate(`/legal-documents/${form.type}?version=${encodeURIComponent(version)}`, { state: { isCreated: true } })
     }
   }
 
@@ -57,7 +59,7 @@ export default function LegalNewPage() {
             )}
           </Field>
           <Field label="버전" name="version" errors={errors} hint="20자 이내">
-            {props => <input {...props} required maxLength={20} {...bind('version')} />}
+            {props => <input {...props} required pattern={String.raw`.*\S.*`} maxLength={20} {...bind('version')} />}
           </Field>
           <Field label="시행일" name="effectiveFrom" errors={errors} hint="오늘(한국 시간)부터 고를 수 있어요">
             {props => <input {...props} type="date" required min={today} {...bind('effectiveFrom')} />}
