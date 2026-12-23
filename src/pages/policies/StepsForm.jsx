@@ -7,7 +7,7 @@ import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
 import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
-import { emptyStep, isStepsDraft, toStepsBody, toStepsForm } from './policyForms.js'
+import { assertUnchanged, emptyStep, isStepsDraft, toStepsBody, toStepsForm } from './policyForms.js'
 
 // saved: 지금 저장된 절차(게시 전 초안 포함). 저장은 전체를 교체하므로 이 값으로 채운 폼에서만 고칩니다.
 export default function StepsForm({ policyId, saved, isReloading, onSaved }) {
@@ -22,8 +22,12 @@ export default function StepsForm({ policyId, saved, isReloading, onSaved }) {
   const [isSaved, setSaved] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
 
-  const set = (key, next) => setValue(form => ({ ...form, [key]: next }))
-  const setSteps = change => setValue(form => ({ ...form, steps: change(form.steps) }))
+  function change(next) {
+    setSaved(false)
+    setValue(next)
+  }
+  const set = (key, next) => change(form => ({ ...form, [key]: next }))
+  const setSteps = next => change(form => ({ ...form, steps: next(form.steps) }))
   const bind = (step, key) => ({
     value: step[key],
     onChange: event => setSteps(list => list.map(entry => (entry.key === step.key ? { ...entry, [key]: event.target.value } : entry))),
@@ -41,9 +45,22 @@ export default function StepsForm({ policyId, saved, isReloading, onSaved }) {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => send(() => policyApi.saveApplicationSteps(policyId, toStepsBody(steps, afterApply, verified))))
+    const result = await submit(async () => {
+      await assertUnchanged(async () => {
+        const { data } = await policyApi.applicationSteps(policyId)
+        return { steps: data.steps, afterApply: data.afterApply, verified: data.verified }
+      }, current)
+      return send(() => policyApi.saveApplicationSteps(policyId, toStepsBody(steps, afterApply, verified)))
+    })
     setConfirming(false)
-    if (!result.ok) return
+    if (!result.ok) {
+      if (result.error.code === 'CHANGED_ELSEWHERE') {
+        // 고치지 않은 폼도 작성 당시 값을 남겨야 '내용이 바뀌었어요' 안내가 뜹니다.
+        setValue(form => form)
+        onSaved()
+      }
+      return
+    }
     setSaved(true)
     onSaved()
   }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { loadDraft } from '../src/lib/draftState.js'
 import { writeDraft } from '../src/lib/draftStore.js'
 import {
-  isDocumentsDraft, isStepsDraft, toDocumentRows, toDocumentsBody, toStepsBody, toStepsForm,
+  assertUnchanged, isDocumentsDraft, isStepsDraft, toDocumentRows, toDocumentsBody, toStepsBody, toStepsForm,
 } from '../src/pages/policies/policyForms.js'
 import { memoryStorage } from './helpers.js'
 import { toCreateBody } from '../src/pages/reference/referenceForm.js'
@@ -72,5 +72,24 @@ test('모두 지운 상태의 초안도 되살리고, 모양이 다른 초안은
     writeDraft('1', 'x', { value: { rows: [{}], steps: [{}] }, base: null, send: '' }, storage)
     assert.equal(loadDraft('1', 'x', null, storage, template).isRestored, false)
   }
+})
+
+test('판정 항목·연산자·값 중 하나라도 있으면 규칙을 지우지 않고 보낸다', () => {
+  const row = toDocumentRows([saved('EQ', true)])[0]
+  const rule = change => toDocumentsBody([{ ...row, ...change }]).documents[0].conditionRule
+  assert.deepEqual(rule({ ruleField: '' }), { field: '', operator: 'EQ', value: true })
+  assert.notEqual(rule({ ruleOperator: '' }), null)
+  assert.equal(rule({ ruleField: ' ', ruleOperator: '', ruleValue: ' ' }), null)
+})
+
+test('크기 비교 값이 공백뿐이면 0이 아니라 null을 보낸다', () => {
+  const row = { ...toDocumentRows([saved('GTE', 19)])[0], ruleValue: '  ' }
+  assert.equal(toDocumentsBody([row]).documents[0].conditionRule.value, null)
+})
+
+test('저장 직전 조회가 다르거나 실패하면 저장을 멈춘다', async () => {
+  await assertUnchanged(async () => [1], [1])
+  await assert.rejects(assertUnchanged(async () => [2], [1]), { code: 'CHANGED_ELSEWHERE' })
+  await assert.rejects(assertUnchanged(() => Promise.reject(new Error('x')), [1]), { code: 'PRECHECK_FAILED' })
 })
 

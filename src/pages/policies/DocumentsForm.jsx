@@ -8,7 +8,7 @@ import Field from '../../components/Field.jsx'
 import { CONDITION_OPERATORS, DOCUMENT_REQUIREMENTS } from '../../config/serverEnums.js'
 import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
-import { emptyDocument, isDocumentsDraft, toDocumentRows, toDocumentsBody } from './policyForms.js'
+import { assertUnchanged, emptyDocument, hasRuleInput, isDocumentsDraft, toDocumentRows, toDocumentsBody } from './policyForms.js'
 
 // saved: 지금 저장된 서류. 저장은 전체를 교체하므로 이 값으로 채운 폼에서만 고칩니다.
 export default function DocumentsForm({ policyId, saved, masters, isReloading, onSaved }) {
@@ -22,7 +22,10 @@ export default function DocumentsForm({ policyId, saved, masters, isReloading, o
   const [isSaved, setSaved] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
 
-  const setRows = change => setValue(current => ({ rows: change(current.rows) }))
+  function setRows(change) {
+    setSaved(false)
+    setValue(current => ({ rows: change(current.rows) }))
+  }
   const update = (rowKey, key, value) => setRows(current => current.map(row => (row.key === rowKey ? { ...row, [key]: value } : row)))
   const bind = (row, key) => ({ value: row[key], onChange: event => update(row.key, key, event.target.value) })
   const check = (row, key) => ({ checked: row[key], onChange: event => update(row.key, key, event.target.checked) })
@@ -39,9 +42,19 @@ export default function DocumentsForm({ policyId, saved, masters, isReloading, o
   }
 
   async function handleConfirm() {
-    const result = await submit(() => send(() => policyApi.saveDocuments(policyId, toDocumentsBody(rows))))
+    const result = await submit(async () => {
+      await assertUnchanged(async () => (await policyApi.documents(policyId)).data.documents, saved)
+      return send(() => policyApi.saveDocuments(policyId, toDocumentsBody(rows)))
+    })
     setConfirming(false)
-    if (!result.ok) return
+    if (!result.ok) {
+      if (result.error.code === 'CHANGED_ELSEWHERE') {
+        // 고치지 않은 폼도 작성 당시 값을 남겨야 '내용이 바뀌었어요' 안내가 뜹니다.
+        setValue(current => current)
+        onSaved()
+      }
+      return
+    }
     setSaved(true)
     onSaved()
   }
@@ -82,19 +95,19 @@ export default function DocumentsForm({ policyId, saved, masters, isReloading, o
               </Field>
               {row.requirement === 'CONDITIONAL' && (
                 <div className="grid-form">
-                  <Field label="판정 항목(선택)" name={`documents[${index}].conditionRule.field`} errors={error?.fieldErrors}>
-                    {props => <input {...props} maxLength={100} {...bind(row, 'ruleField')} />}
+                  <Field label="판정 항목(규칙이 없으면 비움)" name={`documents[${index}].conditionRule.field`} errors={error?.fieldErrors}>
+                    {props => <input {...props} required={hasRuleInput(row)} maxLength={100} {...bind(row, 'ruleField')} />}
                   </Field>
                   <Field label="연산자" name={`documents[${index}].conditionRule.operator`} errors={error?.fieldErrors}>
                     {props => (
-                      <select {...props} required={!!row.ruleField} {...bind(row, 'ruleOperator')}>
+                      <select {...props} required={hasRuleInput(row)} {...bind(row, 'ruleOperator')}>
                         <option value="">선택</option>
                         {CONDITION_OPERATORS.map(item => <option key={item} value={item}>{item}</option>)}
                       </select>
                     )}
                   </Field>
                   <Field label="값" name={`documents[${index}].conditionRule.value`} errors={error?.fieldErrors} hint="IN·NOT_IN은 쉼표로 구분">
-                    {props => <input {...props} required={!!row.ruleField} {...bind(row, 'ruleValue')} />}
+                    {props => <input {...props} required={hasRuleInput(row)} {...bind(row, 'ruleValue')} />}
                   </Field>
                 </div>
               )}
