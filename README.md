@@ -66,9 +66,9 @@ npm run build                # 빌드 뒤 dist에 예시 모드 표식이 없는
 
 ## 배포 조건
 
-- **API와 같은 오리진**에 배포해야 합니다. 서버에 CORS 설정은 있지만 쿠키를 허용하지 않고, 요청은 상대 경로 `/api/v1`입니다. 리버스 프록시가 `/api`는 백엔드로, 나머지는 `dist`로 보내야 합니다.
+- **API와 같은 오리진**에 배포해야 합니다. 서버에 CORS 설정은 있지만 쿠키를 허용하지 않고, 요청은 상대 경로 `/api/v1`입니다. 리버스 프록시가 `/api`는 백엔드로, 나머지는 `dist`로 보내야 합니다. Vercel에서는 `vercel.json`이 이 일을 합니다. 백엔드 주소가 바뀌면 거기도 고칩니다.
 - **사용자 사이트와 다른 호스트 이름**을 써야 합니다. 두 사이트의 `refresh_token` 쿠키 이름·경로가 같아, 같은 호스트면 서로 덮어쓰고 재발급이 겹치면 서버가 모든 로그인을 끊을 수 있습니다.
-- `/oauth/callback`을 포함한 모든 화면 주소를 `index.html`로 돌려주는 SPA fallback이 필요합니다.
+- `/oauth/callback`을 포함한 모든 화면 주소를 `index.html`로 돌려주는 SPA fallback이 필요합니다. Vercel에서는 `vercel.json`에 있습니다.
 - 카카오·네이버 개발자 콘솔에 `<운영자 사이트>/oauth/callback`을 redirect URI로 등록합니다(개발은 `http://localhost:5300/oauth/callback`). 백엔드가 redirect URI를 검사한다면 거기에도 추가합니다.
 - HTTPS(Refresh 쿠키의 `Secure`, 탭 사이 잠금 `navigator.locks`에 필요).
 - DB에서 운영자 계정의 `role`을 `ADMIN`으로 지정합니다.
