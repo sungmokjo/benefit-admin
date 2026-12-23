@@ -1,0 +1,40 @@
+/* 사용자 사이트(yacha SiteLayout.css)의 색·글꼴 토큰을 옮겼습니다. 색 값은 이 파일에만 둡니다. */
+:root {
+  --color-primary: #256ef4;
+  --color-primary-dark: #0b50d0;
+  --color-primary-light: #ecf2fe;
+  --color-navy: #063a74;
+  --color-text: #1e2124;
+  --color-body: #464c53;
+  --color-sub: #58616a;
+  --color-line: #e6e8ea;
+  --color-line-input: #cdd1d5;
+  --color-gray: #f4f5f6;
+  --color-surface: #fff;
+  --color-ok: #267337;
+  --color-ok-light: #eaf6ec;
+  --color-warn: #8a5c00;
+  --color-warn-light: #fff3db;
+  --color-danger: #bd2c0f;
+  --color-danger-light: #fdefec;
+  --color-kakao: #fee500;
+  --color-naver: #03c75a;
+  --color-overlay: rgb(30 33 36 / 50%);
+  --shadow: 0 8px 24px rgb(30 33 36 / 7%);
+  --font: Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --control-height: 40px;
+  --sidebar-width: 220px;
+}
