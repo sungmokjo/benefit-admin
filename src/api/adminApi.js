@@ -18,6 +18,8 @@ const MAX_PAGE_SIZE = 50
 
 export const inquiryApi = {
   list: ({ status, page, size = PAGE_SIZE }) => get('/admin/inquiries', { status, page, size }),
+  // 서버가 개인정보를 가려서 주고, 부를 때마다 열람 기록을 남깁니다.
+  detail: id => get(`/admin/inquiries/${encodeURIComponent(id)}`),
   answer: (id, answer) => put(`/admin/inquiries/${encodeURIComponent(id)}/answer`, { answer }),
 }
 

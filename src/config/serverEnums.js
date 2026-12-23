@@ -15,6 +15,15 @@ export const DOCUMENT_REQUIREMENTS = [
 ]
 export const CONDITION_OPERATORS = ['EQ', 'NE', 'IN', 'NOT_IN', 'GT', 'GTE', 'LT', 'LTE']
 
+// 출처: InquiryType.java (상세 조회의 type. 목록의 category와 이름이 다릅니다)
+export const INQUIRY_TYPES = [
+  { value: 'RESULT', label: '판정 결과' },
+  { value: 'POLICY', label: '정책 정보 오류' },
+  { value: 'ACCOUNT', label: '회원·계정' },
+  { value: 'PRIVACY', label: '개인정보' },
+  { value: 'ETC', label: '기타' },
+]
+
 // 출처: LegalDocumentType.java
 export const LEGAL_TYPES = [
   { value: 'TERMS', label: '서비스 이용약관' },

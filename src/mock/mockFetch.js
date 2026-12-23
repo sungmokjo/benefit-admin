@@ -71,6 +71,15 @@ export function createMockFetch() {
 
     let match
     if (path === '/admin/inquiries') return paged(data.inquiries, query, query.get('status'))
+    if ((match = /^\/admin\/inquiries\/(\d+)$/.exec(path))) {
+      const item = data.inquiries.find(entry => entry.inquiryId === Number(match[1]))
+      if (!item) return notFound()
+      const { inquiryId, status, createdAt, answeredAt, answer } = item
+      return ok({
+        inquiryId, type: item.category, maskedTitle: item.title, status, createdAt,
+        dueAt: '2026-12-22T23:59:59+09:00', answeredAt, maskedBody: item.content, attachmentCount: 0, answer,
+      })
+    }
     if ((match = /^\/admin\/inquiries\/(\d+)\/answer$/.exec(path))) {
       const item = data.inquiries.find(entry => entry.inquiryId === Number(match[1]))
       if (!item) return notFound()

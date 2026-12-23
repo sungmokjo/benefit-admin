@@ -24,7 +24,7 @@ export function createData() {
         category: 'ETC',
         categoryLabel: '기타',
         title: `(예시) 문의 제목 ${id}`,
-        content: '(예시) 문의 본문이에요.\n두 번째 줄이에요. <b>태그는 글자 그대로 보여야 해요</b>',
+        content: '(예시) 문의 본문이에요.\n두 번째 줄이에요. <b>태그는 글자 그대로 보여야 해요</b>\n연락처: [가린 정보]',
         replyEmail: null,
         status: answered ? 'ANSWERED' : 'RECEIVED',
         answer: answered ? '(예시) 답변이에요.' : null,
