@@ -109,6 +109,7 @@ export function createMockFetch() {
       if (!item) return notFound()
       return ok(item)
     }
+    if (path === '/admin/documents') return ok({ documents: data.documentMasters })
     if (path === '/reference-values/median-income') {
       return ok({ years: [{ year: 2026, effectiveFrom: '2026-01-01', rows: [1, 2, 3].map(size => ({ householdSize: size, amount: size * 1000000, halfAmount: size * 500000 })) }], source: { name: '(예시) 출처', url: 'https://example.com/source' } })
     }
