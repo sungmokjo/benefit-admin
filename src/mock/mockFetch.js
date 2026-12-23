@@ -96,11 +96,18 @@ export function createMockFetch() {
     }
     if (path === '/admin/reference-values') {
       if (method === 'GET') {
-        return ok({ items: data.references.filter(item => ['refType', 'status', 'year'].every(key => !query.get(key) || String(item[key]) === query.get(key))) })
+        const items = data.references.filter(item => ['refType', 'status', 'year'].every(key => !query.get(key) || String(item[key]) === query.get(key)))
+        return ok({ items: items.map(item => ({ ...item, rows: item.rows.length })) })
       }
-      const item = { ...body, referenceId: data.references.length + 1, status: 'DRAFT', rows: body.rows.length, createdBy: scenario, createdAt: `${today}T12:00:00+09:00`, approvedBy: null, approvedAt: null }
+      const rows = body.rows.map(row => ({ bracket: null, halfAmount: null, ...row }))
+      const item = { ...body, rows, referenceId: data.references.length + 1, status: 'DRAFT', createdBy: String(ACCOUNTS[scenario].userId), createdAt: `${today}T12:00:00+09:00`, approvedBy: null, approvedAt: null }
       data.references.unshift(item)
       return ok({ referenceId: item.referenceId, status: item.status }, null, 201)
+    }
+    if ((match = /^\/admin\/reference-values\/(\d+)$/.exec(path))) {
+      const item = data.references.find(entry => entry.referenceId === Number(match[1]))
+      if (!item) return notFound()
+      return ok(item)
     }
     if (path === '/reference-values/median-income') {
       return ok({ years: [{ year: 2026, effectiveFrom: '2026-01-01', rows: [1, 2, 3].map(size => ({ householdSize: size, amount: size * 1000000, halfAmount: size * 500000 })) }], source: { name: '(예시) 출처', url: 'https://example.com/source' } })

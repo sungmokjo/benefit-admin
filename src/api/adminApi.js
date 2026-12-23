@@ -40,6 +40,7 @@ export async function findInPages(list, matches) {
 
 export const referenceApi = {
   list: ({ refType, year, status } = {}) => get('/admin/reference-values', { refType, year, status }),
+  detail: id => get(`/admin/reference-values/${encodeURIComponent(id)}`),
   create: body => post('/admin/reference-values', body),
   approve: id => unlessBlocked('approveReference', () => post(`/admin/reference-values/${encodeURIComponent(id)}/approve`)),
   medianIncome: years => client.publicGet('/reference-values/median-income', { years }),
