@@ -5,11 +5,11 @@ import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
 import { BLOCKED_ACTIONS } from '../../config/blockedActions.js'
-import { CONDITION_OPERATORS, DOCUMENT_MASTERS, DOCUMENT_REQUIREMENTS } from '../../config/serverEnums.js'
+import { CONDITION_OPERATORS, DOCUMENT_REQUIREMENTS } from '../../config/serverEnums.js'
 import useSubmit from '../../hooks/useSubmit.js'
 import { emptyDocument, toDocumentsBody } from './policyForms.js'
 
-export default function DocumentsForm({ policyId }) {
+export default function DocumentsForm({ policyId, masters }) {
   const nextKey = useRef(1)
   const [rows, setRows] = useState(() => [emptyDocument(0)])
   const [isConfirming, setConfirming] = useState(false)
@@ -60,7 +60,7 @@ export default function DocumentsForm({ policyId }) {
                   {props => (
                     <select {...props} required {...bind(row, 'documentId')}>
                       <option value="">선택</option>
-                      {DOCUMENT_MASTERS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                      {masters.map(item => <option key={item.documentId} value={item.documentId}>{item.name}</option>)}
                     </select>
                   )}
                 </Field>

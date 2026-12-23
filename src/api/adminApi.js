@@ -55,6 +55,7 @@ export const legalApi = {
 export const policyApi = {
   search: ({ keyword, page }) => client.publicGet('/policies', { keyword, page, size: PAGE_SIZE }),
   detail: id => client.publicGet(`/policies/${encodeURIComponent(id)}`),
+  documentMasters: () => get('/admin/documents'),
   documents: id => client.publicGet(`/policies/${encodeURIComponent(id)}/documents`),
   applicationGuide: id => client.publicGet(`/policies/${encodeURIComponent(id)}/application-guide`),
   saveDocuments: (id, body) =>

@@ -50,6 +50,7 @@ export function createData() {
     legal: [
       { type: 'TERMS', version: '1.0', title: '(예시) 서비스 이용약관', content: '(예시) 약관 본문', effectiveFrom: '2026-01-01' },
     ],
+    documentMasters: ['주민등록등본', '가족관계증명서', '임대차계약서 사본'].map((name, index) => ({ documentId: index + 1, name, issuer: null, issueUrl: null })),
     policies: [1, 2, 3].map(id => ({ policyId: id, name: `(예시) 정책 ${id}`, organization: '(예시) 기관' })),
   }
 }

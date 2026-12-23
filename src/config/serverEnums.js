@@ -1,12 +1,5 @@
 // 아래 값들은 조회 API가 없어 서버 코드(benefit-server develop)를 옮겨 적었습니다. 서버가 바뀌면 함께 고칩니다.
 
-// 출처: db/migration/V26__seed_document_masters.sql (id는 입력 순서대로 1부터)
-export const DOCUMENT_MASTERS = [
-  '주민등록등본', '주민등록초본', '가족관계증명서', '기본증명서', '혼인관계증명서', '소득금액증명',
-  '건강보험료 납부확인서', '건강보험 자격득실 확인서', '재학증명서', '성적증명서', '임대차계약서 사본',
-  '월세 이체 내역', '통장 사본', '신분증 사본', '졸업증명서', '고용보험 피보험자격 이력내역서',
-].map((name, index) => ({ id: index + 1, name }))
-
 // 출처: DocumentRequirement.java, ConditionOperator.java
 export const DOCUMENT_REQUIREMENTS = [
   { value: 'REQUIRED', label: '필수' },

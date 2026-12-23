@@ -35,13 +35,22 @@ function CurrentDocuments({ policyId }) {
   )
 }
 
+function NewDocuments({ policyId }) {
+  const masters = useQuery('document-masters', () => policyApi.documentMasters())
+  return (
+    <QueryState query={masters} label="서류 종류">
+      {masters.data && <DocumentsForm policyId={policyId} masters={masters.data.documents} />}
+    </QueryState>
+  )
+}
+
 export default function PolicyDocumentsPage() {
   const { policyId } = useParams()
   return (
     <PolicyFrame policyId={policyId} current="documents">
       <div className="stack">
         <CurrentDocuments policyId={policyId} />
-        <DocumentsForm policyId={policyId} />
+        <NewDocuments policyId={policyId} />
       </div>
     </PolicyFrame>
   )
