@@ -15,6 +15,7 @@ export const SCENARIOS = [
 ]
 
 export function createData() {
+  const medianRows = [1, 2, 3].map(size => ({ householdSize: size, bracket: null, amount: size * 1000000, halfAmount: size * 500000 }))
   return {
     inquiries: Array.from({ length: 23 }, (_, index) => {
       const id = 1023 - index
@@ -42,12 +43,23 @@ export function createData() {
       processedAt: id === 3 ? '2026-12-20T10:00:00+09:00' : null,
     })),
     references: [
-      { referenceId: 2, refType: 'MEDIAN_INCOME', year: 2027, status: 'DRAFT', effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31', rows: 6, sourceUrl: 'https://example.com/source', announcedAt: '2026-08-01', createdBy: 'mock-other', createdAt: '2026-12-01T10:00:00+09:00', approvedBy: null, approvedAt: null },
-      { referenceId: 1, refType: 'MEDIAN_INCOME', year: 2026, status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31', rows: 6, sourceUrl: 'https://example.com/source', announcedAt: '2025-08-01', createdBy: 'mock-other', createdAt: '2025-12-01T10:00:00+09:00', approvedBy: 'mock-approver', approvedAt: '2025-12-02T10:00:00+09:00' },
+      { referenceId: 3, refType: 'MEDIAN_INCOME', year: 2028, status: 'DRAFT', effectiveFrom: '2028-01-01', effectiveTo: '2028-12-31', rows: medianRows, sourceUrl: 'https://example.com/source', announcedAt: '2027-08-01', createdBy: '1', createdAt: '2026-12-02T10:00:00+09:00', approvedBy: null, approvedAt: null },
+      { referenceId: 2, refType: 'MEDIAN_INCOME', year: 2027, status: 'DRAFT', effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31', rows: medianRows, sourceUrl: 'https://example.com/source', announcedAt: '2026-08-01', createdBy: 'mock-other', createdAt: '2026-12-01T10:00:00+09:00', approvedBy: null, approvedAt: null },
+      { referenceId: 1, refType: 'MEDIAN_INCOME', year: 2026, status: 'ACTIVE', effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31', rows: medianRows, sourceUrl: 'https://example.com/source', announcedAt: '2025-08-01', createdBy: 'mock-other', createdAt: '2025-12-01T10:00:00+09:00', approvedBy: 'mock-approver', approvedAt: '2025-12-02T10:00:00+09:00' },
     ],
     legal: [
       { type: 'TERMS', version: '1.0', title: '(예시) 서비스 이용약관', content: '(예시) 약관 본문', effectiveFrom: '2026-01-01' },
     ],
+    documentMasters: ['주민등록등본', '가족관계증명서', '임대차계약서 사본'].map((name, index) => ({ documentId: index + 1, name, issuer: null, issueUrl: null })),
+    policyDocuments: {
+      1: [
+        { documentId: 1, name: '주민등록등본', requirement: 'REQUIRED', conditionText: null, conditionRule: null, govCheck: true, validityText: null, sourceText: '(예시) 원문 문구', needsAgencyCheck: false },
+        { documentId: 3, name: '임대차계약서 사본', requirement: 'CONDITIONAL', conditionText: '(예시) 세대를 분리한 경우', conditionRule: { field: 'separateHousehold', operator: 'EQ', value: true }, govCheck: false, validityText: null, sourceText: '(예시) 원문 문구', needsAgencyCheck: false },
+      ],
+    },
+    applicationSteps: {
+      1: { steps: [{ no: 1, text: '(예시) 게시 전 초안 단계', sourceUrl: 'https://example.com/source' }], afterApply: ['(예시) 결과 확인'], verified: false, updatedAt: '2026-12-20T10:00:00+09:00' },
+    },
     policies: [1, 2, 3].map(id => ({ policyId: id, name: `(예시) 정책 ${id}`, organization: '(예시) 기관' })),
   }
 }

@@ -6,8 +6,8 @@ export function freshDraft(value) {
   return { value, base: null, send: '', isRestored: false, isDirty: false, removed: null }
 }
 
-export function loadDraft(owner, formId, initial, storage) {
-  const saved = readDraft(owner, formId, initial, storage)
+export function loadDraft(owner, formId, initial, storage, template = initial) {
+  const saved = readDraft(owner, formId, template, storage)
   if (!saved) return freshDraft(initial)
   // 보내는 도중에 화면이 닫혔으면 반영됐는지 알 수 없습니다.
   return { ...freshDraft(saved.value), base: saved.base, send: saved.send && 'unknown', isRestored: true }

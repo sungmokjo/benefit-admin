@@ -1,29 +1,34 @@
-import { useId, useRef, useState } from 'react'
+import { useState } from 'react'
 import { policyApi } from '../../api/adminApi.js'
 import AlertBox from '../../components/AlertBox.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import DraftNotice from '../../components/DraftNotice.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
-import { BLOCKED_ACTIONS } from '../../config/blockedActions.js'
-import { CONDITION_OPERATORS, DOCUMENT_MASTERS, DOCUMENT_REQUIREMENTS } from '../../config/serverEnums.js'
+import { CONDITION_OPERATORS, DOCUMENT_REQUIREMENTS } from '../../config/serverEnums.js'
+import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
-import { emptyDocument, toDocumentsBody } from './policyForms.js'
+import { emptyDocument, isDocumentsDraft, toDocumentRows, toDocumentsBody } from './policyForms.js'
 
-export default function DocumentsForm({ policyId }) {
-  const nextKey = useRef(1)
-  const [rows, setRows] = useState(() => [emptyDocument(0)])
+// saved: 지금 저장된 서류. 저장은 전체를 교체하므로 이 값으로 채운 폼에서만 고칩니다.
+export default function DocumentsForm({ policyId, saved, masters, isReloading, onSaved }) {
+  const { value: { rows }, setValue, send, notice } = useDraft(
+    `policy-documents:${policyId}`,
+    () => ({ rows: toDocumentRows(saved) }),
+    saved,
+    isDocumentsDraft,
+  )
   const [isConfirming, setConfirming] = useState(false)
   const [isSaved, setSaved] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
-  const blockedReason = BLOCKED_ACTIONS.saveDocuments
-  const reasonId = useId()
 
+  const setRows = change => setValue(current => ({ rows: change(current.rows) }))
   const update = (rowKey, key, value) => setRows(current => current.map(row => (row.key === rowKey ? { ...row, [key]: value } : row)))
   const bind = (row, key) => ({ value: row[key], onChange: event => update(row.key, key, event.target.value) })
   const check = (row, key) => ({ checked: row[key], onChange: event => update(row.key, key, event.target.checked) })
 
   function addRow() {
-    const row = emptyDocument(nextKey.current++)
+    const row = emptyDocument(Math.max(-1, ...rows.map(entry => entry.key)) + 1)
     setRows(current => [...current, row])
   }
 
@@ -34,23 +39,21 @@ export default function DocumentsForm({ policyId }) {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => policyApi.saveDocuments(policyId, toDocumentsBody(rows)))
+    const result = await submit(() => send(() => policyApi.saveDocuments(policyId, toDocumentsBody(rows))))
     setConfirming(false)
-    if (result.ok) setSaved(true)
+    if (!result.ok) return
+    setSaved(true)
+    onSaved()
   }
 
   return (
     <form className="panel" onSubmit={handleReview}>
-      <h2>서류 새로 정리하기</h2>
+      <h2>서류 고치기</h2>
       <p className="muted">저장하면 아래 목록이 정책의 서류 전체를 대신해요.</p>
-      {blockedReason && (
-        <div id={reasonId}>
-          <AlertBox tone="info" title="지금은 저장할 수 없어 입력을 막아 뒀어요">{blockedReason}</AlertBox>
-        </div>
-      )}
-      <fieldset className="stack" disabled={!!blockedReason} aria-describedby={blockedReason ? reasonId : undefined}>
+      <fieldset className="stack" disabled={isReloading}>
         {isSaved && <AlertBox tone="ok" title="서류를 저장했어요" />}
-        <ErrorAlert error={error} title="저장하지 못했어요" unknownHint="서류 목록을 다시 확인해 주세요." />
+        <DraftNotice notice={notice}><p>위의 저장된 서류와 비교해 주세요.</p></DraftNotice>
+        <ErrorAlert error={error} title="저장하지 못했어요" unknownHint="화면을 새로고침해 저장된 서류를 확인해 주세요." />
         {rows.map((row, index) => (
           <fieldset key={row.key}>
             <legend>서류 {index + 1}</legend>
@@ -60,7 +63,7 @@ export default function DocumentsForm({ policyId }) {
                   {props => (
                     <select {...props} required {...bind(row, 'documentId')}>
                       <option value="">선택</option>
-                      {DOCUMENT_MASTERS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                      {masters.map(item => <option key={item.documentId} value={item.documentId}>{item.name}</option>)}
                     </select>
                   )}
                 </Field>
@@ -117,7 +120,8 @@ export default function DocumentsForm({ policyId }) {
       {isConfirming && (
         <ConfirmDialog title="서류 전체를 바꿀까요?" confirmLabel="저장하기" tone="danger" isSubmitting={isSubmitting}
           onClose={() => setConfirming(false)} onConfirm={handleConfirm}>
-          <p>기존 서류와 판정 규칙이 모두 지워지고 {rows.length}건으로 바뀌어요.</p>
+          <p>저장된 서류와 판정 규칙 전체가 화면의 {rows.length}건으로 바뀌어요.</p>
+          {notice.isStale && <p>작성하는 사이 저장된 서류가 바뀌었어요. 저장하면 바뀐 내용이 사라질 수 있어요.</p>}
         </ConfirmDialog>
       )}
     </form>
