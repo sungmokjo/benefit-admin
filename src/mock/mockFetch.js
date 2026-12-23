@@ -104,12 +104,33 @@ export function createMockFetch() {
       data.references.unshift(item)
       return ok({ referenceId: item.referenceId, status: item.status }, null, 201)
     }
-    if ((match = /^\/admin\/reference-values\/(\d+)$/.exec(path))) {
+    if ((match = /^\/admin\/reference-values\/(\d+)(\/approve)?$/.exec(path))) {
       const item = data.references.find(entry => entry.referenceId === Number(match[1]))
       if (!item) return notFound()
-      return ok(item)
+      if (!match[2]) return ok(item)
+      const approver = String(ACCOUNTS[scenario].userId)
+      if (item.createdBy === approver) return fail(403, 'SAME_REVIEWER_NOT_ALLOWED', '등록한 운영자는 승인할 수 없어요')
+      if (item.status !== 'DRAFT') return fail(409, 'REFERENCE_NOT_DRAFT', '승인 대기 상태가 아니에요')
+      Object.assign(item, { status: 'ACTIVE', approvedBy: approver, approvedAt: `${today}T12:00:00+09:00` })
+      return ok({ referenceId: item.referenceId, status: item.status, reJudgmentQueued: { policies: 0, users: 0 } })
     }
     if (path === '/admin/documents') return ok({ documents: data.documentMasters })
+    if ((match = /^\/admin\/policies\/(\d+)\/(documents|application-steps)$/.exec(path))) {
+      const policyId = Number(match[1])
+      if (!data.policies.some(item => item.policyId === policyId)) return fail(404, 'POLICY_NOT_FOUND', '정책을 찾을 수 없어요')
+      if (match[2] === 'documents') {
+        if (method === 'PUT') {
+          data.policyDocuments[policyId] = body.documents.map(item => ({ ...item, name: data.documentMasters.find(master => master.documentId === item.documentId)?.name }))
+          return ok({ policyId, documents: body.documents.length })
+        }
+        return ok({ policyId, documents: data.policyDocuments[policyId] ?? [] })
+      }
+      if (method === 'PUT') {
+        data.applicationSteps[policyId] = { ...body, updatedAt: `${today}T12:00:00+09:00` }
+        return ok({ policyId, steps: body.steps.length, verified: body.verified })
+      }
+      return ok({ policyId, steps: [], afterApply: [], verified: false, updatedAt: null, ...data.applicationSteps[policyId] })
+    }
     if (path === '/reference-values/median-income') {
       return ok({ years: [{ year: 2026, effectiveFrom: '2026-01-01', rows: [1, 2, 3].map(size => ({ householdSize: size, amount: size * 1000000, halfAmount: size * 500000 })) }], source: { name: '(예시) 출처', url: 'https://example.com/source' } })
     }
@@ -131,12 +152,9 @@ export function createMockFetch() {
       const keyword = query.get('keyword') ?? ''
       return paged(data.policies.filter(item => item.name.includes(keyword)), query)
     }
-    if ((match = /^\/policies\/(\d+)(\/documents|\/application-guide)?$/.exec(path))) {
+    if ((match = /^\/policies\/(\d+)$/.exec(path))) {
       const card = data.policies.find(item => item.policyId === Number(match[1]))
-      if (!card) return fail(404, 'POLICY_NOT_FOUND', '정책을 찾을 수 없어요')
-      if (match[2] === '/documents') return ok({ policyId: card.policyId, items: [{ documentId: 1, name: '주민등록등본', requirement: 'REQUIRED', sourceText: '(예시) 원문 문구', govCheck: false }] })
-      if (match[2]) return ok({ policyId: card.policyId, steps: { verified: true, items: [{ no: 1, text: '(예시) 신청서 작성', sourceUrl: 'https://example.com/source' }] }, afterApply: ['(예시) 결과 확인'] })
-      return ok({ card })
+      return card ? ok({ card }) : fail(404, 'POLICY_NOT_FOUND', '정책을 찾을 수 없어요')
     }
     if ((match = /^\/admin\/collection\/sources\/([A-Z_0-9]+)\/runs$/.exec(path))) {
       if (running.has(match[1])) return fail(409, 'COLLECTION_RUNNING', '같은 원천의 수집이 이미 진행 중이에요')

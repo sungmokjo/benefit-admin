@@ -51,6 +51,15 @@ export function createData() {
       { type: 'TERMS', version: '1.0', title: '(예시) 서비스 이용약관', content: '(예시) 약관 본문', effectiveFrom: '2026-01-01' },
     ],
     documentMasters: ['주민등록등본', '가족관계증명서', '임대차계약서 사본'].map((name, index) => ({ documentId: index + 1, name, issuer: null, issueUrl: null })),
+    policyDocuments: {
+      1: [
+        { documentId: 1, name: '주민등록등본', requirement: 'REQUIRED', conditionText: null, conditionRule: null, govCheck: true, validityText: null, sourceText: '(예시) 원문 문구', needsAgencyCheck: false },
+        { documentId: 3, name: '임대차계약서 사본', requirement: 'CONDITIONAL', conditionText: '(예시) 세대를 분리한 경우', conditionRule: { field: 'separateHousehold', operator: 'EQ', value: true }, govCheck: false, validityText: null, sourceText: '(예시) 원문 문구', needsAgencyCheck: false },
+      ],
+    },
+    applicationSteps: {
+      1: { steps: [{ no: 1, text: '(예시) 게시 전 초안 단계', sourceUrl: 'https://example.com/source' }], afterApply: ['(예시) 결과 확인'], verified: false, updatedAt: '2026-12-20T10:00:00+09:00' },
+    },
     policies: [1, 2, 3].map(id => ({ policyId: id, name: `(예시) 정책 ${id}`, organization: '(예시) 기관' })),
   }
 }

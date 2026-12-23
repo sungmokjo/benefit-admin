@@ -1,17 +1,8 @@
-import { BLOCKED_ACTIONS } from '../config/blockedActions.js'
 import { client } from './client.js'
-import { ApiError } from './errors.js'
 
 const get = (path, query) => client.request(path, { query })
 const post = (path, body) => client.request(path, { method: 'POST', body })
 const put = (path, body) => client.request(path, { method: 'PUT', body })
-
-// 버튼 비활성과 별개로, 막아 둔 작업은 요청 자체를 보내지 않습니다.
-function unlessBlocked(action, send) {
-  const reason = BLOCKED_ACTIONS[action]
-  if (reason) return Promise.reject(new ApiError(reason, { code: 'ACTION_BLOCKED' }))
-  return send()
-}
 
 export const PAGE_SIZE = 20
 const MAX_PAGE_SIZE = 50
@@ -42,7 +33,7 @@ export const referenceApi = {
   list: ({ refType, year, status } = {}) => get('/admin/reference-values', { refType, year, status }),
   detail: id => get(`/admin/reference-values/${encodeURIComponent(id)}`),
   create: body => post('/admin/reference-values', body),
-  approve: id => unlessBlocked('approveReference', () => post(`/admin/reference-values/${encodeURIComponent(id)}/approve`)),
+  approve: id => post(`/admin/reference-values/${encodeURIComponent(id)}/approve`),
   medianIncome: years => client.publicGet('/reference-values/median-income', { years }),
 }
 
@@ -56,12 +47,11 @@ export const policyApi = {
   search: ({ keyword, page }) => client.publicGet('/policies', { keyword, page, size: PAGE_SIZE }),
   detail: id => client.publicGet(`/policies/${encodeURIComponent(id)}`),
   documentMasters: () => get('/admin/documents'),
-  documents: id => client.publicGet(`/policies/${encodeURIComponent(id)}/documents`),
-  applicationGuide: id => client.publicGet(`/policies/${encodeURIComponent(id)}/application-guide`),
-  saveDocuments: (id, body) =>
-    unlessBlocked('saveDocuments', () => put(`/admin/policies/${encodeURIComponent(id)}/documents`, body)),
-  saveApplicationSteps: (id, body) =>
-    unlessBlocked('saveApplicationSteps', () => put(`/admin/policies/${encodeURIComponent(id)}/application-steps`, body)),
+  // 아래 저장 둘은 전체를 교체합니다. 조회한 값으로 채운 폼에서만 부릅니다.
+  documents: id => get(`/admin/policies/${encodeURIComponent(id)}/documents`),
+  applicationSteps: id => get(`/admin/policies/${encodeURIComponent(id)}/application-steps`),
+  saveDocuments: (id, body) => put(`/admin/policies/${encodeURIComponent(id)}/documents`, body),
+  saveApplicationSteps: (id, body) => put(`/admin/policies/${encodeURIComponent(id)}/application-steps`, body),
 }
 
 export const collectionApi = {

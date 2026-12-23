@@ -5,7 +5,6 @@ import LinkTabs from '../../components/LinkTabs.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import QueryState from '../../components/QueryState.jsx'
 import StateView from '../../components/StateView.jsx'
-import { BLOCKED_ACTIONS } from '../../config/blockedActions.js'
 import { labelOf, REFERENCE_STATUSES, REFERENCE_TYPES } from '../../config/serverEnums.js'
 import useQuery from '../../hooks/useQuery.js'
 
@@ -61,7 +60,6 @@ export default function ReferenceListPage() {
                     <td>{item.createdBy}</td>
                     <td>
                       <Badge tone={REFERENCE_STATUSES.find(entry => entry.value === item.status)?.tone}>{labelOf(REFERENCE_STATUSES, item.status)}</Badge>
-                      {item.status === 'DRAFT' && BLOCKED_ACTIONS.approveReference && <span className="hint"> 지금은 승인 불가</span>}
                     </td>
                     <td><Link className="button" to={`/reference-values/${item.referenceId}`}>보기<span className="sr-only"> (기준값 {item.referenceId})</span></Link></td>
                   </tr>

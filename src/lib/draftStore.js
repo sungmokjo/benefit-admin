@@ -6,7 +6,7 @@ const defaultStorage = () => (typeof window === 'undefined' ? null : window.sess
 const keyOf = (owner, formId) => `${PREFIX}${owner}:${formId}`
 
 // 지금 화면의 입력 형태(template)와 같은 모양인지 봅니다. 목록은 첫 항목을 기준으로 합니다.
-function hasSameShape(value, template) {
+export function hasSameShape(value, template) {
   if (Array.isArray(template)) {
     return Array.isArray(value) && value.length > 0 && value.every(item => hasSameShape(item, template[0]))
   }
@@ -29,13 +29,15 @@ function parseEntry(raw) {
 }
 
 // 모양이 다른 낡은 초안은 버려 화면이 깨지지 않게 합니다.
+// template이 함수면 값이 맞는지 직접 판단합니다(빈 목록도 되는 폼).
 export function readDraft(owner, formId, template, storage = defaultStorage()) {
   if (!owner) return null
   try {
     const raw = storage.getItem(keyOf(owner, formId))
     if (raw === null) return null
     const entry = parseEntry(raw)
-    if (entry && hasSameShape(entry.value, template)) return entry
+    const isValid = typeof template === 'function' ? template : value => hasSameShape(value, template)
+    if (entry && isValid(entry.value)) return entry
     storage.removeItem(keyOf(owner, formId))
   } catch {
     // 저장 공간을 못 쓰면 초안이 없는 것으로 봅니다.
@@ -99,6 +101,8 @@ const DRAFT_PAGES = {
   'suspension-process': id => ({ path: `/privacy-requests/${id}`, label: `처리 정지 요청 ${id} 안내` }),
   'legal-new': () => ({ path: '/legal-documents/new', label: '약관 새 버전' }),
   'reference-new': () => ({ path: '/reference-values/new', label: '기준값 등록' }),
+  'policy-documents': id => ({ path: `/policies/${id}/documents`, label: `정책 ${id} 서류` }),
+  'policy-steps': id => ({ path: `/policies/${id}/application-steps`, label: `정책 ${id} 신청 절차` }),
 }
 
 // 초안을 이어 쓸 화면. 모르는 초안이면 null.

@@ -7,7 +7,7 @@ import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import QueryState from '../../components/QueryState.jsx'
-import { BLOCKED_ACTIONS } from '../../config/blockedActions.js'
+import useSession from '../../auth/useSession.js'
 import { KOSAF_BRACKETS, labelOf, REFERENCE_STATUSES, REFERENCE_TYPES } from '../../config/serverEnums.js'
 import useQuery from '../../hooks/useQuery.js'
 import useSubmit from '../../hooks/useSubmit.js'
@@ -46,6 +46,7 @@ function AmountTable({ item }) {
 export default function ReferenceDetailPage() {
   const { referenceId } = useParams()
   const location = useLocation()
+  const { user } = useSession()
   const [isConfirming, setConfirming] = useState(false)
   const [isApproved, setApproved] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
@@ -82,7 +83,8 @@ export default function ReferenceDetailPage() {
               </dl>
               <AmountTable item={item} />
               {item.status === 'DRAFT' && (
-                <BlockableButton reason={BLOCKED_ACTIONS.approveReference} disabled={isSubmitting} onClick={() => setConfirming(true)}>
+                <BlockableButton reason={item.createdBy === user?.subject && '직접 등록한 기준값은 다른 운영자가 승인해야 해요.'}
+                  disabled={isSubmitting} onClick={() => setConfirming(true)}>
                   승인 내용 확인하기
                 </BlockableButton>
               )}
@@ -100,6 +102,7 @@ export default function ReferenceDetailPage() {
             <dt>고시일</dt><dd>{item.announcedAt}</dd>
             <dt>출처</dt><dd className="mono">{item.sourceUrl}</dd>
           </dl>
+          <AmountTable item={item} />
         </ConfirmDialog>
       )}
     </>

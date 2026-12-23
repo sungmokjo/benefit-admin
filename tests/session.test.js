@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { referenceApi, policyApi } from '../src/api/adminApi.js'
 import { createApiClient } from '../src/api/authClient.js'
-import { setTransport } from '../src/api/client.js'
-import { BLOCKED_ACTIONS } from '../src/config/blockedActions.js'
-import { apiError, flush, granted, json, tokenFor } from './helpers.js'
+import { apiError, flush, granted, tokenFor } from './helpers.js'
 
 const unauthorized = () => apiError(401, 'TOKEN_EXPIRED')
 const write = client => client.request('/admin/inquiries/1/answer', { method: 'PUT', body: { answer: 'a' } })
@@ -62,18 +59,4 @@ test('세션이 바뀐 뒤의 재발급은 앞선 요청이 끝난 다음에 보
   releases[1](granted('b'))
   await current
   assert.deepEqual(seen, [tokenFor('b')])
-})
-
-test('막아 둔 작업 셋은 이유 문자열이 있고 요청을 보내지 않는다', async () => {
-  assert.deepEqual(Object.keys(BLOCKED_ACTIONS).sort(), ['approveReference', 'saveApplicationSteps', 'saveDocuments'])
-  for (const reason of Object.values(BLOCKED_ACTIONS)) assert.equal(typeof reason, 'string')
-  let calls = 0
-  setTransport(async () => {
-    calls += 1
-    return json(200, { data: null })
-  })
-  for (const run of [() => referenceApi.approve(1), () => policyApi.saveDocuments(1, {}), () => policyApi.saveApplicationSteps(1, {})]) {
-    await assert.rejects(run(), { code: 'ACTION_BLOCKED' })
-  }
-  assert.equal(calls, 0)
 })
