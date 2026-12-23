@@ -1,7 +1,13 @@
 import { ApiError, DEFAULT_ERROR_MESSAGE } from './errors.js'
 
-// 서버에 CORS가 없어 같은 오리진의 상대 경로만 씁니다.
-export const API_BASE = '/api/v1'
+const API_PATH = '/api/v1'
+// 비어 있으면 같은 오리진의 상대 경로를 씁니다.
+let apiOrigin = ''
+
+// VITE_BASE_URL. 끝의 '/'나 '/api/v1'을 붙여 적어도 같게 봅니다.
+export function setApiBaseUrl(value) {
+  apiOrigin = (value ?? '').trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '')
+}
 
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -13,7 +19,7 @@ export function buildUrl(path, query) {
     if (value !== undefined && value !== null && value !== '') params.append(key, value)
   })
   const search = params.toString()
-  return `${API_BASE}${path}${search ? `?${search}` : ''}`
+  return `${apiOrigin}${API_PATH}${path}${search ? `?${search}` : ''}`
 }
 
 function parseJson(text) {
@@ -39,7 +45,9 @@ function toHttpError(status, payload) {
 }
 
 // JSON 요청 한 번을 보내고 { data, meta, status }를 돌려줍니다. 실패하면 ApiError를 던집니다.
-export async function sendJson(fetchImpl, path, { method = 'GET', query, body, token, credentials = 'same-origin' } = {}) {
+export async function sendJson(fetchImpl, path, { method = 'GET', query, body, token, credentials } = {}) {
+  // 다른 주소의 백엔드에는 'include'여야 Refresh 쿠키가 오갑니다.
+  const cookieMode = credentials ?? (apiOrigin ? 'include' : 'same-origin')
   const headers = { Accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
   let requestBody
@@ -51,7 +59,7 @@ export async function sendJson(fetchImpl, path, { method = 'GET', query, body, t
   let response
   let text
   try {
-    response = await fetchImpl(buildUrl(path, query), { method, headers, body: requestBody, credentials })
+    response = await fetchImpl(buildUrl(path, query), { method, headers, body: requestBody, credentials: cookieMode })
     text = await response.text()
   } catch (error) {
     throw new ApiError('서버에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.', {

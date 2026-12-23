@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { isCallbackPath } from './auth/oauthFlow.js'
 import { restoreSession } from './auth/session.js'
 import { setTransport } from './api/client.js'
+import { setApiBaseUrl } from './api/http.js'
 import { configureOAuth } from './auth/oauth.js'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -17,6 +18,8 @@ async function start() {
     setTransport(createMockFetch())
     configureOAuth(mockOAuth)
     mockNotice = <MockBanner />
+  } else {
+    setApiBaseUrl(import.meta.env.VITE_BASE_URL)
   }
   // 콜백 화면에서는 이전 쿠키의 재발급이 새 로그인 쿠키를 덮을 수 있어 건너뜁니다.
   if (!isCallbackPath(window.location.pathname)) restoreSession()
