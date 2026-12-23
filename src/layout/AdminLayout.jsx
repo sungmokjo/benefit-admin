@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { logout } from '../auth/session.js'
+import { watchIdle } from '../auth/idle.js'
+import { idleLogout, logout } from '../auth/session.js'
 import Badge from '../components/Badge.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import ErrorAlert from '../components/ErrorAlert.jsx'
@@ -33,6 +34,7 @@ export default function AdminLayout({ user }) {
     setPreviousPath(pathname)
     reset()
   }
+  useEffect(() => watchIdle(idleLogout), [])
   useEffect(() => {
     mainRef.current?.focus()
   }, [pathname])

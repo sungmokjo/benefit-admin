@@ -7,6 +7,11 @@ import SocialButtons from './SocialButtons.jsx'
 
 const NOTICES = {
   expired: { title: '로그인이 만료됐어요', body: '다시 로그인해 주세요.' },
+  idle: { title: '30분 동안 조작이 없어 로그아웃했어요', body: '다시 로그인해 주세요.' },
+  idleFailed: {
+    title: '30분 동안 조작이 없어 화면을 닫았어요',
+    body: '서버 로그아웃은 하지 못했어요. 공용 컴퓨터라면 브라우저의 사이트 데이터를 지워 주세요.',
+  },
   notAdmin: {
     title: '운영자 권한이 없는 계정이에요',
     body: '이 계정에는 운영자 권한이 없어요. 권한이 필요하면 개발 담당자에게 요청해 주세요.',
