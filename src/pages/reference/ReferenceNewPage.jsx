@@ -65,8 +65,8 @@ export default function ReferenceNewPage() {
       <PageHeader title="기준값 등록" description="등록하면 승인 대기 상태가 돼요."
         crumbs={[{ label: '기준값', to: '/reference-values' }, { label: '등록' }]} />
       <form className="stack" onSubmit={handleReview}>
-        <AlertBox title="등록한 금액은 다시 볼 수 없어요">
-          조회 API가 없고 등록한 값을 지우거나 고칠 수도 없어요. 고시 원문과 비교한 뒤 등록해 주세요.
+        <AlertBox title="등록한 값은 고치거나 지울 수 없어요">
+          고시 원문과 비교한 뒤 등록해 주세요.
         </AlertBox>
         <DraftNotice notice={notice} />
         <ErrorAlert error={error} title="등록하지 못했어요" visibleFields={visibleFields}
