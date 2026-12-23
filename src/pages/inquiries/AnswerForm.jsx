@@ -2,36 +2,47 @@ import { useState } from 'react'
 import { inquiryApi } from '../../api/adminApi.js'
 import AlertBox from '../../components/AlertBox.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import DraftNotice from '../../components/DraftNotice.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
+import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
 
 const MAX_LENGTH = 5000
 
 export default function AnswerForm({ inquiry, onSaved }) {
-  const [answer, setAnswer] = useState(inquiry.answer ?? '')
+  const { value: answer, setValue: setAnswer, send, notice } = useDraft(
+    `inquiry-answer:${inquiry.inquiryId}`,
+    () => inquiry.answer ?? '',
+    { answer: inquiry.answer ?? '', answeredAt: inquiry.answeredAt ?? '' },
+  )
   const [isConfirming, setConfirming] = useState(false)
-  const [isSaved, setSaved] = useState(false)
+  const [savedTitle, setSavedTitle] = useState('')
   const { submit, isSubmitting, error } = useSubmit()
   const isAnswered = inquiry.status === 'ANSWERED'
 
   function handleReview(event) {
     event.preventDefault()
-    setSaved(false)
+    setSavedTitle('')
     setConfirming(true)
   }
 
   async function handleConfirm() {
-    const result = await submit(() => inquiryApi.answer(inquiry.inquiryId, answer))
+    const title = isAnswered ? '답변을 저장했어요' : '답변을 보냈어요'
+    const result = await submit(() => send(() => inquiryApi.answer(inquiry.inquiryId, answer)))
     setConfirming(false)
-    if (result.ok) setSaved(true)
+    if (result.ok) setSavedTitle(title)
     if (result.ok || result.error?.status === 409) onSaved()
   }
 
   return (
     <form className="panel" onSubmit={handleReview}>
       <h2>{isAnswered ? '답변 수정' : '답변 작성'}</h2>
-      {isSaved && <AlertBox tone="ok" title="답변을 저장했어요" />}
+      {savedTitle && <AlertBox tone="ok" title={savedTitle} />}
+      <DraftNotice notice={notice}>
+        <p>지금 서버의 답변</p>
+        <p className="quote plain-text">{inquiry.answer || '(답변 없음)'}</p>
+      </DraftNotice>
       <ErrorAlert error={error} title="답변을 저장하지 못했어요" visibleFields={['answer']}
         unknownHint="다시 보내기 전에 목록에서 반영 여부를 확인해 주세요." />
       <Field label="답변" name="answer" errors={error?.fieldErrors} hint={`${answer.length} / ${MAX_LENGTH}자`}>

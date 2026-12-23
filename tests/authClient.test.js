@@ -2,11 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApiClient } from '../src/api/authClient.js'
 import { isOutcomeUnknown } from '../src/api/errors.js'
+import { apiError, flush, json, tokenFor } from './helpers.js'
 
-const json = (status, body) => new Response(body === undefined ? '' : JSON.stringify(body), { status })
-const apiError = (status, code) => json(status, { error: { code, message: code }, traceId: 't' })
-
-// 재발급할 때마다 token-1, token-2…를 주고, valid에 든 토큰만 통과시키는 가짜 서버
+// 재발급할 때마다 새 운영자 토큰을 주고, 재발급한 토큰만 통과시키는 가짜 서버
 function fakeServer({ refreshResponse, apiResponse } = {}) {
   const calls = []
   let issued = 0
@@ -14,11 +12,12 @@ function fakeServer({ refreshResponse, apiResponse } = {}) {
   const fetchImpl = async (url, options) => {
     calls.push({ url, ...options })
     await Promise.resolve()
-    if (url.endsWith('/admin/auth/token/refresh')) {
+    if (url.endsWith('/auth/token/refresh')) {
       if (refreshResponse) return refreshResponse()
       issued += 1
-      valid.add(`token-${issued}`)
-      return json(200, { data: { accessToken: `token-${issued}` } })
+      const token = tokenFor('1', 'ADMIN', issued)
+      valid.add(token)
+      return json(200, { data: { accessToken: token } })
     }
     if (apiResponse) return apiResponse(url)
     const token = options.headers.Authorization?.replace('Bearer ', '')
@@ -52,19 +51,28 @@ test('재발급은 navigator.locks 잠금 안에서 한다', async () => {
   assert.deepEqual(locked, ['hb-admin-token-refresh'])
 })
 
-test('다시 보낸 요청도 401이면 더 재발급하지 않는다', async () => {
-  const server = fakeServer({ apiResponse: () => apiError(401, 'UNAUTHORIZED') })
+test('다시 보낸 요청도 TOKEN_EXPIRED면 더 재발급하지 않는다', async () => {
+  const server = fakeServer({ apiResponse: () => apiError(401, 'TOKEN_EXPIRED') })
   const client = createApiClient({ fetchImpl: server.fetchImpl })
   client.setToken('t0')
   await assert.rejects(client.request('/admin/a'), { status: 401 })
   assert.equal(server.refreshCount(), 1)
 })
 
-test('로그인·OTP 요청의 401은 재발급하지 않고 Authorization을 붙이지 않는다', async () => {
+test('401 UNAUTHORIZED는 재발급하지 않는다', async () => {
   const server = fakeServer({ apiResponse: () => apiError(401, 'UNAUTHORIZED') })
   const client = createApiClient({ fetchImpl: server.fetchImpl })
   client.setToken('t0')
-  await assert.rejects(client.authPost('/admin/auth/login', {}), { status: 401 })
+  await assert.rejects(client.request('/admin/a'), { code: 'UNAUTHORIZED' })
+  assert.equal(server.refreshCount(), 0)
+  assert.equal(server.calls.length, 1)
+})
+
+test('로그인 요청은 재발급하지 않고, 준 토큰이 없으면 Authorization을 붙이지 않는다', async () => {
+  const server = fakeServer({ apiResponse: () => apiError(401, 'TOKEN_EXPIRED') })
+  const client = createApiClient({ fetchImpl: server.fetchImpl })
+  client.setToken('t0')
+  await assert.rejects(client.authPost('/auth/social/kakao', {}), { status: 401 })
   assert.equal(server.refreshCount(), 0)
   assert.equal(server.calls[0].headers.Authorization, undefined)
 })
@@ -104,30 +112,50 @@ test('로그아웃 뒤에 도착한 재발급 결과는 토큰을 되살리지 �
   const server = fakeServer({ refreshResponse: () => new Promise(resolve => { release = resolve }) })
   const client = createApiClient({ fetchImpl: server.fetchImpl })
   const pending = client.refresh()
-  await Promise.resolve()
+  await flush()
   client.setToken(null)
-  release(json(200, { data: { accessToken: 'late' } }))
+  release(json(200, { data: { accessToken: tokenFor('1') } }))
   await pending
   assert.equal(client.hasToken(), false)
 })
 
-test('403 ADMIN_IP_NOT_ALLOWED만 IP 차단으로 알리고, 어떤 403도 로그아웃시키지 않는다', async () => {
-  for (const [code, expected] of [['ADMIN_IP_NOT_ALLOWED', 1], ['FORBIDDEN', 0], ['SAME_REVIEWER_NOT_ALLOWED', 0]]) {
-    const server = fakeServer({ apiResponse: () => apiError(403, code) })
-    let blocked = 0
-    let expired = 0
-    const client = createApiClient({
-      fetchImpl: server.fetchImpl,
-      onIpBlocked: () => { blocked += 1 },
-      onSessionExpired: () => { expired += 1 },
-    })
-    client.setToken('t0')
-    await assert.rejects(client.request('/admin/a'), { status: 403, code })
-    assert.equal(blocked, expected, code)
-    assert.equal(expired, 0, code)
-    assert.equal(client.hasToken(), true, code)
-    assert.equal(server.refreshCount(), 0, code)
-  }
+test('403은 로그아웃시키지도 재발급하지도 않는다', async () => {
+  const server = fakeServer({ apiResponse: () => apiError(403, 'FORBIDDEN') })
+  let expired = 0
+  const client = createApiClient({ fetchImpl: server.fetchImpl, onSessionExpired: () => { expired += 1 } })
+  client.setToken('t0')
+  await assert.rejects(client.request('/admin/a'), { status: 403, code: 'FORBIDDEN' })
+  assert.equal(expired, 0)
+  assert.equal(client.hasToken(), true)
+  assert.equal(server.refreshCount(), 0)
+})
+
+test('재발급한 토큰이 USER면 거절하고 원래 요청을 다시 보내지 않는다', async () => {
+  const server = fakeServer({
+    refreshResponse: () => json(200, { data: { accessToken: tokenFor('2', 'USER') } }),
+    apiResponse: () => apiError(401, 'TOKEN_EXPIRED'),
+  })
+  let denied = 0
+  const client = createApiClient({ fetchImpl: server.fetchImpl, onRoleDenied: () => { denied += 1 } })
+  client.setToken(tokenFor('1'))
+  await assert.rejects(client.request('/admin/a', { method: 'PUT', body: {} }), { code: 'NOT_ADMIN' })
+  assert.equal(denied, 1)
+  assert.equal(client.hasToken(), false)
+  assert.equal(server.calls.filter(call => call.url.endsWith('/admin/a')).length, 1)
+  assert.equal(server.calls.some(call => call.url.endsWith('/auth/logout')), false)
+})
+
+test('잠금이 없어도 로그인 요청과 재발급은 겹치지 않는다', async () => {
+  const server = fakeServer()
+  const client = createApiClient({ fetchImpl: server.fetchImpl })
+  let release
+  const login = client.exclusive(() => new Promise(resolve => { release = resolve }))
+  const refreshed = client.refresh()
+  await flush()
+  assert.equal(server.refreshCount(), 0)
+  release()
+  await Promise.all([login, refreshed])
+  assert.equal(server.refreshCount(), 1)
 })
 
 test('504·네트워크 오류만 접수 여부를 알 수 없고, 쓰기는 자동으로 다시 보내지 않는다', async () => {

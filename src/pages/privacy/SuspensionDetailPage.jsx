@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { suspensionApi } from '../../api/adminApi.js'
+import useSession from '../../auth/useSession.js'
 import AlertBox from '../../components/AlertBox.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import QueryState from '../../components/QueryState.jsx'
 import useFoundItem from '../../hooks/useFoundItem.js'
+import { removeDraft } from '../../lib/draftStore.js'
 import { formatDateTime } from '../../lib/format.js'
 import ProcessForm from './ProcessForm.jsx'
 import { NOT_EXECUTED_NOTICE, SUSPENSION_STATUS } from './status.js'
@@ -15,6 +17,13 @@ export default function SuspensionDetailPage() {
   const query = useFoundItem(`suspension:${requestId}`, suspensionApi.list, item => String(item.requestId) === requestId)
   const [processResult, setProcessResult] = useState(null)
   const request = query.data
+  const { user } = useSession()
+  const isProcessed = !!request && request.status !== 'RECEIVED'
+
+  // 처리가 끝난 요청은 더 보낼 수 없어 남은 초안을 지웁니다.
+  useEffect(() => {
+    if (isProcessed) removeDraft(user?.subject, `suspension-process:${requestId}`)
+  }, [isProcessed, requestId, user?.subject])
 
   function handleProcessed(error) {
     setProcessResult({ error })

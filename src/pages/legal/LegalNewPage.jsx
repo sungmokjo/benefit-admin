@@ -2,17 +2,19 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { legalApi } from '../../api/adminApi.js'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import DraftNotice from '../../components/DraftNotice.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import { labelOf, LEGAL_TYPES } from '../../config/serverEnums.js'
+import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
 import { todayInSeoul } from '../../lib/format.js'
 
 export default function LegalNewPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const [form, setForm] = useState(() => ({
+  const { value: form, setValue: setForm, send, notice } = useDraft('legal-new', () => ({
     type: LEGAL_TYPES.find(item => item.value === searchParams.get('type'))?.value ?? '',
     version: '', title: '', content: '', effectiveFrom: '',
   }))
@@ -31,7 +33,7 @@ export default function LegalNewPage() {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => legalApi.create(form))
+    const result = await submit(() => send(() => legalApi.create(form)))
     setConfirming(false)
     if (result.ok) {
       navigate(`/legal-documents/${form.type}?version=${encodeURIComponent(form.version.trim())}`, { state: { isCreated: true } })
@@ -42,6 +44,7 @@ export default function LegalNewPage() {
     <>
       <PageHeader title="약관 새 버전 등록" description="약관 화면의 문서만 바뀌고 가입 동의·재동의에는 반영되지 않아요." crumbs={[{ label: '약관 문서', to: '/legal-documents' }, { label: '새 버전 등록' }]} />
       <form className="panel" onSubmit={handleReview}>
+        <DraftNotice notice={notice} />
         <ErrorAlert error={error} title="등록하지 못했어요" visibleFields={['type', 'version', 'title', 'content', 'effectiveFrom']}
           unknownHint="다시 등록하기 전에 버전 목록을 확인해 주세요." />
         <div className="grid-form">

@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { referenceApi } from '../../api/adminApi.js'
 import AlertBox from '../../components/AlertBox.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import DraftNotice from '../../components/DraftNotice.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import { KOSAF_BRACKETS, labelOf, REFERENCE_TYPES } from '../../config/serverEnums.js'
+import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
 import { formatAmount } from '../../lib/format.js'
 import { emptyRow, toCreateBody } from './referenceForm.js'
@@ -16,11 +18,10 @@ const ROW_FIELDS = ['householdSize', 'bracket', 'amount', 'halfAmount']
 
 export default function ReferenceNewPage() {
   const navigate = useNavigate()
-  const nextKey = useRef(1)
-  const [form, setForm] = useState({
+  const { value: form, setValue: setForm, send, notice } = useDraft('reference-new', () => ({
     refType: REFERENCE_TYPES[0].value, year: '', effectiveFrom: '', effectiveTo: '', sourceUrl: '', announcedAt: '',
     rows: [emptyRow(0)],
-  })
+  }))
   const [isConfirming, setConfirming] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
   const isBracketed = form.refType === 'KOSAF_BRACKET_BOUNDARY'
@@ -37,7 +38,8 @@ export default function ReferenceNewPage() {
   })
 
   function addRow() {
-    const row = emptyRow(nextKey.current++)
+    // 초안에서 불러온 행과 key가 겹치지 않게 가장 큰 값 다음을 씁니다.
+    const row = emptyRow(Math.max(...form.rows.map(entry => entry.key)) + 1)
     setForm(current => ({ ...current, rows: [...current.rows, row] }))
   }
 
@@ -51,9 +53,11 @@ export default function ReferenceNewPage() {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => referenceApi.create(toCreateBody(form)))
+    const result = await submit(() => send(() => referenceApi.create(toCreateBody(form))))
     setConfirming(false)
-    if (result.ok) navigate(`/reference-values/${result.value.data.referenceId}`, { state: { isCreated: true } })
+    if (result.ok) {
+      navigate(`/reference-values/${result.value.data.referenceId}`, { state: { isCreated: true } })
+    }
   }
 
   return (
@@ -64,6 +68,7 @@ export default function ReferenceNewPage() {
         <AlertBox title="등록한 금액은 다시 볼 수 없어요">
           조회 API가 없고 등록한 값을 지우거나 고칠 수도 없어요. 고시 원문과 비교한 뒤 등록해 주세요.
         </AlertBox>
+        <DraftNotice notice={notice} />
         <ErrorAlert error={error} title="등록하지 못했어요" visibleFields={visibleFields}
           unknownHint="다시 등록하기 전에 기준값 목록을 확인해 주세요. 같은 값이 두 번 등록될 수 있어요." />
         <div className="grid-form">

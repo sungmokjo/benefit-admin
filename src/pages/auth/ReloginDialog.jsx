@@ -1,25 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
-import { clearPending, leaveExpired } from '../../auth/session.js'
-import AlertBox from '../../components/AlertBox.jsx'
-import LoginForm from './LoginForm.jsx'
-import OtpForm from './OtpForm.jsx'
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
+import { leaveExpired } from '../../auth/session.js'
+import useSession from '../../auth/useSession.js'
+import { listDrafts } from '../../lib/draftStore.js'
+import { safeInternalPath } from '../../lib/url.js'
+import SocialButtons from './SocialButtons.jsx'
 
-// 만료돼도 작성 중인 화면을 내리지 않고 그 위에서 다시 로그인합니다.
-// 자리를 비운 사이 내용이 보이지 않게 배경은 완전히 가립니다. 입력한 글은 메모리에만 있습니다.
+// 만료되면 화면을 가리고 다시 로그인하게 합니다. 로그인 창으로 옮겨도 작성 중인 글은 초안으로 남습니다.
 export default function ReloginDialog() {
   const ref = useRef(null)
-  const [step, setStep] = useState('password')
+  const { pathname, search } = useLocation()
+  const { user } = useSession()
+  // 전송 중 만료된 요청은 서버가 거절한 것이라 'sending'도 보내지 않은 글로 봅니다.
+  const hasUnsentDraft = listDrafts(user?.subject).some(draft => draft.send !== 'unknown')
 
   useEffect(() => {
     const dialog = ref.current
     if (!dialog.open) dialog.showModal()
     return () => dialog.close()
   }, [])
-
-  function handleRestart() {
-    clearPending()
-    setStep('password')
-  }
 
   return (
     <dialog ref={ref} className="dialog dialog-lock" aria-labelledby="relogin-title"
@@ -30,15 +29,10 @@ export default function ReloginDialog() {
       }}>
       <div className="stack">
         <h2 id="relogin-title">로그인이 만료됐어요</h2>
-        <p className="muted">같은 계정으로 다시 로그인하면 작성 중이던 내용에서 이어서 할 수 있어요.</p>
-        {step === 'password' && <LoginForm onSuccess={result => setStep(result.needsSetup ? 'setup' : 'otp')} />}
-        {step === 'otp' && <OtpForm onSuccess={() => {}} onRestart={handleRestart} />}
-        {step === 'setup' && (
-          <AlertBox title="OTP 앱을 다시 등록해야 해요">로그인 화면으로 나가서 진행해 주세요.</AlertBox>
-        )}
-        <button type="button" className="button button-block" onClick={leaveExpired}>
-          로그인 화면으로 나가기 (작성 중인 내용은 사라져요)
-        </button>
+        {hasUnsentDraft && <p>작성 중이던 글은 아직 보내지 않았어요.</p>}
+        <p className="muted">같은 계정으로 다시 로그인하면 작성 중이던 글을 이어서 쓸 수 있어요.</p>
+        <SocialButtons from={safeInternalPath(`${pathname}${search}`)} />
+        <button type="button" className="button button-block" onClick={leaveExpired}>로그인 화면으로 나가기</button>
       </div>
     </dialog>
   )

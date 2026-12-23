@@ -1,15 +1,16 @@
 import { client, setClientListeners } from '../api/client.js'
-import { AUTH_FIELDS, AUTH_PATHS, MFA_TTL_SECONDS } from '../api/authPaths.js'
-import { ApiError, isIpBlocked } from '../api/errors.js'
-import { readTokenClaims } from './roles.js'
+import { AUTH_PATHS } from '../api/authPaths.js'
+import { ApiError } from '../api/errors.js'
+import { clearDrafts } from '../lib/draftStore.js'
+import { isCallbackPath } from './oauthFlow.js'
+import { isAdminRole, readTokenClaims } from './roles.js'
 
-// status: restoring(쿠키로 로그인 확인 중) | anonymous | authed | ipBlocked | unavailable(확인 실패)
+// status: restoring(쿠키로 로그인 확인 중) | anonymous | authed | expired | unavailable(확인 실패)
 let state = { status: 'restoring', user: null, reason: null }
-// mfaToken과 OTP 비밀 값은 메모리에만 둡니다. 새로고침하면 비밀번호부터 다시 합니다.
-let pending = null
-let loginRedirect = null
 const listeners = new Set()
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hb-admin-session') : null
+// Node(테스트)에서 채널이 프로세스를 붙잡지 않게 합니다. 브라우저에는 없는 함수입니다.
+channel?.unref?.()
 
 function setState(next) {
   state = { ...state, ...next }
@@ -22,22 +23,35 @@ export const session = {
     return () => listeners.delete(listener)
   },
   getState: () => state,
-  getPending: () => pending,
-  getRedirect: () => pending?.redirect ?? loginRedirect,
+}
+
+// 토큰에는 이름이 없어 계정 API로 채웁니다. 실패해도 로그인은 유지합니다.
+async function loadName(subject) {
+  try {
+    const { data } = await client.request(AUTH_PATHS.account)
+    if (state.user?.subject === subject && String(data?.userId) === subject) {
+      setState({ user: { ...state.user, name: data.name ?? '' } })
+    }
+  } catch {
+    // 화면에는 '운영자'로 보입니다.
+  }
 }
 
 setClientListeners({
   token(token) {
-    setState({ status: 'authed', user: readTokenClaims(token), reason: null })
+    const { subject, role } = readTokenClaims(token)
+    const name = state.user?.subject === subject ? state.user.name : ''
+    setState({ status: 'authed', user: { subject, role, name }, reason: null })
+    if (!name) loadName(subject)
   },
   expired() {
-    // 로그인해 쓰던 중이면 화면(작성 중인 글)을 남긴 채 다시 로그인하게 합니다.
+    // 로그인해 쓰던 중이면 화면을 가리고 다시 로그인하게 합니다.
     if (state.status === 'authed' || state.status === 'expired') setState({ status: 'expired' })
     else setState({ status: 'anonymous', user: null, reason: null })
   },
-  ipBlocked() {
-    pending = null
-    setState({ status: 'ipBlocked' })
+  roleDenied() {
+    clearDrafts()
+    setState({ status: 'anonymous', user: null, reason: 'notAdmin' })
   },
 })
 
@@ -49,90 +63,121 @@ export async function restoreSession() {
     await client.refresh()
   } catch (error) {
     // 그사이 다른 경로로 상태가 정해졌으면 덮어쓰지 않습니다.
-    if (isIpBlocked(error) || error.status === 401 || state.status !== 'restoring') return
+    if (error.status === 401 || state.status !== 'restoring') return
     // 서버에 닿지 못한 것과 로그아웃 상태를 구분합니다.
     if (error.status === 403) setState({ status: 'anonymous', user: null })
     else setState({ status: 'unavailable', user: null })
   }
 }
 
-export async function login(email, password, redirect) {
-  const { data } = await client.authPost(AUTH_PATHS.login, { email, password })
-  const mfaToken = data?.[AUTH_FIELDS.mfaToken]
-  if (!mfaToken) throw new ApiError('로그인 응답을 읽지 못했어요.', { code: 'INVALID_RESPONSE' })
-  pending = {
-    mfaToken,
-    redirect,
-    needsSetup: data[AUTH_FIELDS.otpSetupRequired] === true,
-    expiresAt: Date.now() + MFA_TTL_SECONDS * 1000,
-    setup: null,
+// 재발급과 겹치지 않게 잠금 안에서, 준 토큰으로만 보냅니다. 잠금 안에서 client.request를 부르면 교착됩니다.
+function sendLogout(token) {
+  return client.exclusive(() => client.authPost(AUTH_PATHS.logout, undefined, token))
+}
+
+// 운영자가 아닌 계정의 로그인은 토큰을 저장하지 않고 바로 로그아웃합니다. 성공 여부를 돌려줍니다.
+async function rejectLogin(token) {
+  // 쿠키가 이 계정 것으로 바뀌었으므로 이전 토큰도 버립니다.
+  client.setToken(null)
+  try {
+    // 이미 잠금 안이라 sendLogout을 쓰지 않습니다.
+    await client.authPost(AUTH_PATHS.logout, undefined, token)
+    return true
+  } catch {
+    return false
   }
-  return pending
 }
 
-export async function loadOtpSetup() {
-  const current = pending
-  if (!current) return null
-  // mfaToken이 1회용이라 화면을 다시 열어도 등록 요청을 한 번만 보냅니다.
-  current.setup ??= client
-    .authPost(AUTH_PATHS.otpSetup, { [AUTH_FIELDS.mfaToken]: current.mfaToken })
-    .then(({ data }) => ({ secret: data?.[AUTH_FIELDS.otpSecret] ?? '', uri: data?.[AUTH_FIELDS.otpUri] ?? '' }))
-    .catch(error => {
-      current.setup = null
-      throw error
+// 인가 코드로 로그인합니다. 결과: admin | notAdmin | signupRequired. 요청 실패는 예외로 알립니다.
+export function completeSocialLogin({ provider, authorizationCode, redirectUri, state: oauthState }) {
+  // 로그인 응답이 쿠키를 바꾸므로 재발급과 같은 잠금 안에서 보냅니다.
+  return client.exclusive(async () => {
+    const { data } = await client.authPost(AUTH_PATHS.social(provider), {
+      authorizationCode, redirectUri, state: oauthState,
     })
-  return current.setup
-}
-
-export async function verifyOtp(code) {
-  if (!pending) return null
-  const { data } = await client.authPost(AUTH_PATHS.otpVerify, {
-    [AUTH_FIELDS.mfaToken]: pending.mfaToken,
-    [AUTH_FIELDS.otpCode]: code,
+    // 가입은 받지 않으므로 signupToken을 저장하지 않습니다.
+    if (data?.signupRequired) return { outcome: 'signupRequired' }
+    const token = data?.accessToken
+    if (!token) throw new ApiError('로그인 응답을 읽지 못했어요.', { code: 'INVALID_RESPONSE' })
+    const claims = readTokenClaims(token)
+    if (!isAdminRole(data.role) || !isAdminRole(claims.role)) {
+      return { outcome: 'notAdmin', isLoggedOut: await rejectLogin(token) }
+    }
+    client.setToken(token)
+    channel?.postMessage({ type: 'signed-in', subject: claims.subject })
+    return { outcome: 'admin' }
   })
-  const token = data?.[AUTH_FIELDS.accessToken]
-  if (!token) throw new ApiError('로그인 응답을 읽지 못했어요.', { code: 'INVALID_RESPONSE' })
-  const claims = readTokenClaims(token)
-  // 로그인이 끝나면 mfaToken과 OTP 비밀 값을 바로 버립니다.
-  loginRedirect = pending.redirect
-  pending = null
-  client.setToken(token)
-  channel?.postMessage({ type: 'signed-in', subject: claims.subject })
-  return { redirect: loginRedirect, roles: claims.roles }
 }
 
-export function clearPending() {
-  pending = null
-}
-
-function endSession(reason = 'logout') {
-  pending = null
-  loginRedirect = null
+function endSession(reason) {
   client.setToken(null)
   setState({ status: 'anonymous', user: null, reason })
 }
 
-// 다시 로그인하지 않고 로그인 화면으로 나갑니다.
+// 다시 로그인하지 않고 로그인 화면으로 나갑니다. 초안은 같은 계정으로 돌아올 때를 위해 남깁니다.
 export function leaveExpired() {
   endSession('expired')
 }
 
-// 서버가 세션을 끝낸 것을 확인한 뒤에만 로그아웃 상태로 바꿉니다. 실패하면 예외를 던집니다.
-export async function logout() {
+// 서버 세션이 끝난 것을 확인하면 돌아오고, 확인하지 못하면 던집니다.
+async function endServerSession() {
+  const startedAt = client.mark()
+  const assertSameSession = () => {
+    if (client.mark() !== startedAt) {
+      throw new ApiError('로그인 정보가 바뀌어 로그아웃을 보내지 않았어요. 화면을 확인한 뒤 다시 시도해 주세요.', { code: 'SESSION_CHANGED' })
+    }
+  }
+  // 재발급이 401이면 쿠키가 이미 무효라 세션이 끝난 것입니다.
+  async function renew() {
+    try {
+      await client.refresh()
+    } catch (error) {
+      if (error.status === 401) return false
+      throw error
+    }
+    assertSameSession()
+    return true
+  }
+  const attempt = () => client.exclusive(() => {
+    assertSameSession()
+    return client.authPost(AUTH_PATHS.logout, undefined, client.getToken())
+  })
+
+  if (!client.getToken() && !(await renew())) return
   try {
-    await client.request(AUTH_PATHS.logout, { method: 'POST' })
+    await attempt()
   } catch (error) {
     if (error.status !== 401) throw error
+    // 토큰만 거절됐을 수 있어 한 번만 새로 받아 다시 보냅니다.
+    if (await renew()) await attempt()
   }
-  endSession()
+}
+
+// 서버가 세션을 끝낸 것을 확인한 뒤에만 로그아웃 상태로 바꿉니다. 실패하면 예외를 던집니다.
+export async function logout() {
+  let reason = 'logout'
+  try {
+    await endServerSession()
+  } catch (error) {
+    if (error.code !== 'NOT_ADMIN') throw error
+    // 쿠키가 운영자가 아닌 계정의 것이었습니다. 화면은 이미 닫혔고, 그 계정의 세션도 끝냅니다.
+    reason = await sendLogout(error.token).then(() => 'logout', () => 'logoutFailed')
+  }
+  clearDrafts()
+  endSession(reason)
   channel?.postMessage({ type: 'signed-out' })
 }
 
 // 다른 탭에서 로그아웃하거나 다른 계정으로 로그인하면 이 탭의 토큰도 버립니다.
 channel?.addEventListener('message', event => {
   const { type, subject } = event.data ?? {}
-  if (type === 'signed-out') endSession()
-  if (type === 'signed-in' && (subject !== state.user?.subject || state.status === 'expired')) {
+  if (type === 'signed-out') {
+    clearDrafts()
+    endSession('logout')
+  }
+  // 콜백 탭은 자기 로그인을 처리 중이라 재발급을 겹쳐 보내지 않습니다.
+  const isCallbackTab = typeof window !== 'undefined' && isCallbackPath(window.location.pathname)
+  if (type === 'signed-in' && !isCallbackTab && (subject !== state.user?.subject || state.status === 'expired')) {
     client.setToken(null)
     restoreSession()
   }

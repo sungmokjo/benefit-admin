@@ -4,12 +4,9 @@ import { referenceApi, policyApi } from '../src/api/adminApi.js'
 import { createApiClient } from '../src/api/authClient.js'
 import { setTransport } from '../src/api/client.js'
 import { BLOCKED_ACTIONS } from '../src/config/blockedActions.js'
+import { apiError, flush, granted, json, tokenFor } from './helpers.js'
 
-const json = (status, body) => new Response(JSON.stringify(body), { status })
-const unauthorized = () => json(401, { error: { code: 'TOKEN_EXPIRED', message: 'x' } })
-const tokenFor = subject => `h.${Buffer.from(JSON.stringify({ sub: subject })).toString('base64url')}.s`
-const granted = subject => json(200, { data: { accessToken: tokenFor(subject) } })
-const flush = () => new Promise(resolve => setImmediate(resolve))
+const unauthorized = () => apiError(401, 'TOKEN_EXPIRED')
 const write = client => client.request('/admin/inquiries/1/answer', { method: 'PUT', body: { answer: 'a' } })
 
 test('재발급을 기다리는 사이 세션이 바뀌면 쓰기를 다시 보내지 않는다', async () => {
@@ -45,7 +42,7 @@ test('재발급이 다른 계정의 토큰을 주면 쓰기를 다시 보내지 
   assert.equal(writes, 1)
 })
 
-test('세션이 바뀐 뒤의 재발급은 이전 요청을 함께 기다리지 않는다', async () => {
+test('세션이 바뀐 뒤의 재발급은 앞선 요청이 끝난 다음에 보내고, 이전 결과는 쓰지 않는다', async () => {
   const releases = []
   const seen = []
   const client = createApiClient({
@@ -57,11 +54,13 @@ test('세션이 바뀐 뒤의 재발급은 이전 요청을 함께 기다리지 
   client.setToken(null)
   const current = client.refresh()
   await flush()
+  assert.equal(releases.length, 1)
+  releases[0](granted('a'))
+  await stale
+  await flush()
   assert.equal(releases.length, 2)
   releases[1](granted('b'))
   await current
-  releases[0](granted('a'))
-  await stale
   assert.deepEqual(seen, [tokenFor('b')])
 })
 

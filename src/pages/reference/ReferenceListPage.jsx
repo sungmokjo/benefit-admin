@@ -1,17 +1,17 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { referenceApi } from '../../api/adminApi.js'
-import { can, PERMISSION } from '../../auth/roles.js'
 import Badge from '../../components/Badge.jsx'
 import LinkTabs from '../../components/LinkTabs.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 import QueryState from '../../components/QueryState.jsx'
 import StateView from '../../components/StateView.jsx'
+import { BLOCKED_ACTIONS } from '../../config/blockedActions.js'
 import { labelOf, REFERENCE_STATUSES, REFERENCE_TYPES } from '../../config/serverEnums.js'
 import useQuery from '../../hooks/useQuery.js'
 
 const TABS = [{ value: '', label: '전체' }, ...REFERENCE_STATUSES]
 
-export default function ReferenceListPage({ user }) {
+export default function ReferenceListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const status = TABS.find(item => item.value === (searchParams.get('status') ?? ''))?.value ?? ''
   const refType = REFERENCE_TYPES.find(item => item.value === searchParams.get('refType'))?.value ?? ''
@@ -32,7 +32,7 @@ export default function ReferenceListPage({ user }) {
         action={(
           <div className="actions">
             <Link className="button" to="/reference-values/median-income">적용 중인 중위소득 표</Link>
-            {can(user.roles, PERMISSION.edit) && <Link className="button button-primary" to="/reference-values/new">기준값 등록하기</Link>}
+            <Link className="button button-primary" to="/reference-values/new">기준값 등록하기</Link>
           </div>
         )} />
       <LinkTabs label="승인 상태" current={status}
@@ -59,7 +59,10 @@ export default function ReferenceListPage({ user }) {
                     <td>{item.effectiveFrom} ~ {item.effectiveTo}</td>
                     <td>{item.rows}</td>
                     <td>{item.createdBy}</td>
-                    <td><Badge tone={REFERENCE_STATUSES.find(entry => entry.value === item.status)?.tone}>{labelOf(REFERENCE_STATUSES, item.status)}</Badge></td>
+                    <td>
+                      <Badge tone={REFERENCE_STATUSES.find(entry => entry.value === item.status)?.tone}>{labelOf(REFERENCE_STATUSES, item.status)}</Badge>
+                      {item.status === 'DRAFT' && BLOCKED_ACTIONS.approveReference && <span className="hint"> 지금은 승인 불가</span>}
+                    </td>
                     <td><Link className="button" to={`/reference-values/${item.referenceId}`}>보기<span className="sr-only"> (기준값 {item.referenceId})</span></Link></td>
                   </tr>
                 ))}

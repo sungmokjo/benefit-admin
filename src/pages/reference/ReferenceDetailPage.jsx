@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { referenceApi } from '../../api/adminApi.js'
 import { ApiError } from '../../api/errors.js'
-import { can, PERMISSION } from '../../auth/roles.js'
 import AlertBox from '../../components/AlertBox.jsx'
 import BlockableButton from '../../components/BlockableButton.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
@@ -23,7 +22,7 @@ async function findReference(referenceId) {
   return { data: item }
 }
 
-export default function ReferenceDetailPage({ user }) {
+export default function ReferenceDetailPage() {
   const { referenceId } = useParams()
   const location = useLocation()
   const [isConfirming, setConfirming] = useState(false)
@@ -62,7 +61,7 @@ export default function ReferenceDetailPage({ user }) {
                 {item.approvedBy && <><dt>승인</dt><dd>{item.approvedBy} · {formatDateTime(item.approvedAt)}</dd></>}
               </dl>
               <p className="muted">행별 금액을 보여 주는 조회 API가 아직 없어요.</p>
-              {item.status === 'DRAFT' && can(user.roles, PERMISSION.approve) && (
+              {item.status === 'DRAFT' && (
                 <BlockableButton reason={BLOCKED_ACTIONS.approveReference} disabled={isSubmitting} onClick={() => setConfirming(true)}>
                   승인 내용 확인하기
                 </BlockableButton>

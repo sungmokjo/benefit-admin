@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 
 // 네이티브 dialog라 포커스 가두기·Esc·닫은 뒤 포커스 복귀를 브라우저가 처리합니다.
-export default function ConfirmDialog({ title, confirmLabel, tone = 'primary', isSubmitting, onConfirm, onClose, children }) {
+export default function ConfirmDialog({ title, confirmLabel, cancelLabel = '닫기', tone = 'primary', isSubmitting, onConfirm, onClose, children }) {
   const ref = useRef(null)
   const titleId = useId()
 
@@ -33,7 +33,7 @@ export default function ConfirmDialog({ title, confirmLabel, tone = 'primary', i
       <h2 id={titleId}>{title}</h2>
       <div className="dialog-body">{children}</div>
       <div className="dialog-actions">
-        <button type="button" className="button" disabled={isSubmitting} onClick={onClose}>닫기</button>
+        <button type="button" className="button" disabled={isSubmitting} onClick={onClose}>{cancelLabel}</button>
         <button type="button" className={`button button-${tone}`} disabled={isSubmitting} onClick={onConfirm}>
           {isSubmitting ? '처리 중…' : confirmLabel}
         </button>

@@ -12,12 +12,6 @@ export class ApiError extends Error {
   }
 }
 
-export const IP_BLOCKED_CODE = 'ADMIN_IP_NOT_ALLOWED'
-
-export function isIpBlocked(error) {
-  return error?.status === 403 && error.code === IP_BLOCKED_CODE
-}
-
 // 쓰기 요청이 서버에 반영됐는지 알 수 없는 실패입니다. 이때는 자동으로 다시 보내지 않습니다.
 export function isOutcomeUnknown(error) {
   if (!(error instanceof ApiError)) return false

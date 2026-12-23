@@ -1,15 +1,18 @@
 // HB_ADMIN_MOCK_FIXTURE: 예시 모드 전용 가짜 데이터입니다. 배포 빌드에 들어가면 안 됩니다.
 export const MARKER = 'HB_ADMIN_MOCK_FIXTURE'
 
+// 로그인 시나리오. 값이 account면 로그인되고, signupRequired·cancel은 계정이 없습니다.
 export const ACCOUNTS = {
-  'editor@example.com': { name: '예시 검수자', roles: ['ROLE_ADMIN_EDITOR'] },
-  'approver@example.com': { name: '예시 승인자', roles: ['ROLE_ADMIN_APPROVER'] },
-  'manager@example.com': { name: '예시 관리자', roles: ['ROLE_ADMIN_MANAGER'] },
-  'admin@example.com': { name: '예시 전체권한', roles: ['ROLE_ADMIN_EDITOR', 'ROLE_ADMIN_APPROVER'] },
-  'new@example.com': { name: '예시 신규', roles: ['ROLE_ADMIN_EDITOR'], otpSetupRequired: true },
-  'setupfail@example.com': { name: '예시 등록실패', roles: ['ROLE_ADMIN_EDITOR'], otpSetupRequired: true },
-  'blocked@example.com': { name: '예시 차단', roles: [], ipBlocked: true },
+  admin: { userId: 1, provider: 'KAKAO', email: 'admin@example.com', name: '예시 운영자', role: 'ADMIN' },
+  user: { userId: 2, provider: 'KAKAO', email: 'user@example.com', name: '예시 회원', role: 'USER' },
 }
+
+export const SCENARIOS = [
+  { value: 'admin', label: '운영자' },
+  { value: 'user', label: '일반 회원' },
+  { value: 'new', label: '가입 안 한 계정' },
+  { value: 'cancel', label: '로그인 취소' },
+]
 
 export function createData() {
   return {

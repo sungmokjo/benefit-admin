@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { suspensionApi } from '../../api/adminApi.js'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import DraftNotice from '../../components/DraftNotice.jsx'
 import ErrorAlert from '../../components/ErrorAlert.jsx'
 import Field from '../../components/Field.jsx'
+import useDraft from '../../hooks/useDraft.js'
 import useSubmit from '../../hooks/useSubmit.js'
 import { NOT_EXECUTED_NOTICE, SUSPENSION_STATUS } from './status.js'
 
 const MAX_LENGTH = 1000
 
 export default function ProcessForm({ request, onProcessed }) {
-  const [status, setStatus] = useState('')
-  const [resultMessage, setResultMessage] = useState('')
+  const { value: form, setValue: setForm, send, notice } =
+    useDraft(`suspension-process:${request.requestId}`, () => ({ status: '', resultMessage: '' }))
+  const { status, resultMessage } = form
+  const setStatus = next => setForm(current => ({ ...current, status: next }))
+  const setResultMessage = next => setForm(current => ({ ...current, resultMessage: next }))
   const [isConfirming, setConfirming] = useState(false)
   const { submit, isSubmitting, error } = useSubmit()
 
@@ -20,7 +25,7 @@ export default function ProcessForm({ request, onProcessed }) {
   }
 
   async function handleConfirm() {
-    const result = await submit(() => suspensionApi.process(request.requestId, { status, resultMessage }))
+    const result = await submit(() => send(() => suspensionApi.process(request.requestId, { status, resultMessage })))
     setConfirming(false)
     // 이미 다른 운영자가 처리했으면(409) 최신 상태를 다시 불러옵니다.
     if (result.ok || result.error?.status === 409) onProcessed(result.error)
@@ -29,6 +34,7 @@ export default function ProcessForm({ request, onProcessed }) {
   return (
     <form className="panel" onSubmit={handleReview}>
       <h2>처리 결과 기록</h2>
+      <DraftNotice notice={notice} />
       <ErrorAlert error={error} title="처리 결과를 기록하지 못했어요" visibleFields={['status', 'resultMessage']}
         unknownHint="다시 보내기 전에 목록에서 반영 여부를 확인해 주세요." />
       <fieldset>

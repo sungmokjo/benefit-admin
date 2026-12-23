@@ -1,7 +1,8 @@
 import { ACCOUNTS, createData, MARKER } from './mockData.js'
 
-// 새로고침해도 예시 로그인이 이어지도록 '어느 예시 계정인지'만 남깁니다. 토큰이 아닙니다.
-const COOKIE_KEY = `${MARKER}:account`
+// 로그인 창을 다녀오거나 새로고침해도 예시 로그인이 이어지도록 '어느 예시 계정인지'만 남깁니다. 토큰이 아닙니다.
+export const SESSION_KEY = `${MARKER}:account`
+export const SCENARIO_KEY = `${MARKER}:next`
 const PREFIX = '/api/v1'
 
 const ok = (data, meta, status = 200) => new Response(JSON.stringify(meta ? { data, meta } : { data }), { status })
@@ -9,10 +10,24 @@ const fail = (status, code, message, fieldErrors) =>
   new Response(JSON.stringify({ error: { code, message, fieldErrors }, traceId: 'mock-trace' }), { status })
 const notFound = () => fail(404, 'NOT_FOUND', '요청한 정보를 찾을 수 없어요')
 
-function makeToken(email) {
-  const claims = { sub: email, ...ACCOUNTS[email] }
-  const bytes = new TextEncoder().encode(JSON.stringify(claims))
+function makeToken(scenario) {
+  const { userId, role } = ACCOUNTS[scenario]
+  const bytes = new TextEncoder().encode(JSON.stringify({ sub: String(userId), typ: 'access', role }))
   return `mock.${btoa(String.fromCharCode(...bytes))}.mock`
+}
+
+// 공급자 로그인 창 대신, 고른 시나리오의 결과를 붙여 콜백 주소로 바로 돌아옵니다.
+export const mockOAuth = {
+  clientIds: { kakao: 'mock-kakao', naver: 'mock-naver' },
+  navigate(authorizeUrl) {
+    const request = new URL(authorizeUrl).searchParams
+    const callback = new URL(request.get('redirect_uri'))
+    const scenario = window.sessionStorage.getItem(SCENARIO_KEY) ?? 'admin'
+    callback.searchParams.set('state', request.get('state'))
+    if (scenario === 'cancel') callback.searchParams.set('error', 'access_denied')
+    else callback.searchParams.set('code', `mock-${scenario}`)
+    window.location.assign(callback)
+  },
 }
 
 function paged(list, query, status) {
@@ -29,31 +44,30 @@ export function createMockFetch() {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
   const running = new Set()
 
-  function handle(method, path, query, body) {
-    const account = window.sessionStorage.getItem(COOKIE_KEY)
-    if (path === '/admin/auth/login') {
-      const entry = ACCOUNTS[body.email]
-      if (!entry || body.password === 'wrong') return fail(401, 'UNAUTHORIZED', '이메일이나 비밀번호를 다시 확인해 주세요. 5번 연속 틀리면 10분 동안 잠겨요.')
-      if (entry.ipBlocked) return fail(403, 'ADMIN_IP_NOT_ALLOWED', '허용되지 않은 네트워크예요')
-      return ok({ mfaToken: body.email, otpSetupRequired: !!entry.otpSetupRequired })
+  function handle(method, path, query, body, authorization) {
+    const scenario = window.sessionStorage.getItem(SESSION_KEY)
+    if (/^\/auth\/social\/(kakao|naver)$/.test(path)) {
+      const next = String(body.authorizationCode).replace('mock-', '')
+      if (next === 'new') return ok({ signupRequired: true, signupToken: 'mock-signup', emailProvided: true })
+      if (!ACCOUNTS[next]) return fail(401, 'UNAUTHORIZED', '로그인하지 못했어요')
+      window.sessionStorage.setItem(SESSION_KEY, next)
+      return ok({ accessToken: makeToken(next), signupRequired: false, role: ACCOUNTS[next].role })
     }
-    if (path === '/admin/auth/otp/setup' && body.mfaToken === 'setupfail@example.com') return fail(500, 'INTERNAL_ERROR', '일시적인 오류가 발생했어요')
-    if (path === '/admin/auth/otp/setup') return ok({ secret: 'MOCKSECRETMOCKSECRET', otpauthUri: 'otpauth://totp/mock?secret=MOCKSECRETMOCKSECRET' })
-    if (path === '/admin/auth/otp/verify') {
-      if (body.code !== '123456') return fail(401, 'UNAUTHORIZED', '인증번호가 맞지 않아요')
-      window.sessionStorage.setItem(COOKIE_KEY, body.mfaToken)
-      return ok({ accessToken: makeToken(body.mfaToken) })
+    if (path === '/auth/token/refresh') {
+      return scenario ? ok({ accessToken: makeToken(scenario) }) : fail(401, 'UNAUTHORIZED', '로그인이 필요해요')
     }
-    if (path === '/admin/auth/token/refresh') {
-      return account ? ok({ accessToken: makeToken(account) }) : fail(401, 'UNAUTHORIZED', '로그인이 필요해요')
-    }
-    if (path === '/admin/auth/logout') {
-      window.sessionStorage.removeItem(COOKIE_KEY)
+    if (path === '/auth/logout') {
+      if (!authorization) return fail(401, 'UNAUTHORIZED', '로그인이 필요해요')
+      window.sessionStorage.removeItem(SESSION_KEY)
       return new Response('', { status: 200 })
     }
 
-    // 예시 세션이 지워지면 실제 서버처럼 401을 줘서 만료 흐름을 확인할 수 있게 합니다.
-    if (path.startsWith('/admin/') && !account) return fail(401, 'UNAUTHORIZED', '로그인이 필요해요')
+    // 예시 세션이 지워지면 Access 토큰 만료처럼 답해 만료 흐름을 확인할 수 있게 합니다.
+    if ((path.startsWith('/admin/') || path.startsWith('/me/')) && (!scenario || !authorization)) {
+      return fail(401, 'TOKEN_EXPIRED', '로그인이 만료됐어요')
+    }
+    if (path === '/me/account') return ok(ACCOUNTS[scenario])
+    if (path.startsWith('/admin/') && ACCOUNTS[scenario].role !== 'ADMIN') return fail(403, 'FORBIDDEN', '권한이 없어요')
 
     let match
     if (path === '/admin/inquiries') return paged(data.inquiries, query, query.get('status'))
@@ -75,7 +89,7 @@ export function createMockFetch() {
       if (method === 'GET') {
         return ok({ items: data.references.filter(item => ['refType', 'status', 'year'].every(key => !query.get(key) || String(item[key]) === query.get(key))) })
       }
-      const item = { ...body, referenceId: data.references.length + 1, status: 'DRAFT', rows: body.rows.length, createdBy: account, createdAt: `${today}T12:00:00+09:00`, approvedBy: null, approvedAt: null }
+      const item = { ...body, referenceId: data.references.length + 1, status: 'DRAFT', rows: body.rows.length, createdBy: scenario, createdAt: `${today}T12:00:00+09:00`, approvedBy: null, approvedAt: null }
       data.references.unshift(item)
       return ok({ referenceId: item.referenceId, status: item.status }, null, 201)
     }
@@ -115,9 +129,9 @@ export function createMockFetch() {
     return notFound()
   }
 
-  return async function createdMockFetch(url, { method = 'GET', body } = {}) {
+  return async function createdMockFetch(url, { method = 'GET', body, headers = {} } = {}) {
     const parsed = new URL(url, window.location.origin)
     await new Promise(resolve => setTimeout(resolve, 150))
-    return handle(method, parsed.pathname.slice(PREFIX.length), parsed.searchParams, body ? JSON.parse(body) : undefined)
+    return handle(method, parsed.pathname.slice(PREFIX.length), parsed.searchParams, body ? JSON.parse(body) : undefined, headers.Authorization)
   }
 }
