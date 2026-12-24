@@ -50,7 +50,7 @@ export default function AnswerForm({ inquiry, onSaved }) {
       </Field>
       <div className="actions">
         <button type="submit" className="button button-primary" disabled={!answer.trim() || isSubmitting}>
-          {isAnswered ? '수정 내용 확인하기' : '답변 내용 확인하기'}
+          {isAnswered ? '수정하기' : '답변 내용 확인하기'}
         </button>
       </div>
       {isConfirming && (
